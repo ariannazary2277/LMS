@@ -47,7 +47,7 @@
 
 - **بک‌اند**: Python, Django
 - **فرانت‌اند**: HTML, CSS, JavaScript
-- **پایگاه داده**: SQLite (توسعه) / PostgreSQL (عملیاتی)
+- **پایگاه داده**: Redis / PostgreSQL (عملیاتی)
 - **کنترل نسخه**: Git
 - **ارتباط تیمی**: Telegram
 
@@ -64,8 +64,8 @@
   <tbody>
     <tr>
       <td style="text-align: right; padding: 8px; border: 1px solid #d0d7de;"><strong>آرین نظری</strong></td>
-      <td style="text-align: right; padding: 8px; border: 1px solid #d0d7de;">مسئول مستندات و تضمین کیفیت</td>
-      <td style="text-align: right; padding: 8px; border: 1px solid #d0d7de;"> مستندسازی نیازمندی‌ها و موارد کاربرد؛ اجرای آزمون‌های کارکردی، ثبت و پیگیری اشکالات و تأیید کیفیت نسخه‌های تحویلی</td>
+      <td style="text-align: right; padding: 8px; border: 1px solid #d0d7de;">تحلیل و طراحی سیستم</td>
+      <td style="text-align: right; padding: 8px; border: 1px solid #d0d7de;"> مشارکت در فرانت‌اند.تضمین کیفیت و یکپارچه سارزی نرم افزار.طراحی پایگاه داده و نمودار های UML. هماهنگی و بازبینی مستندات</td>
     </tr>
     <tr>
       <td style="text-align: right; padding: 8px; border: 1px solid #d0d7de;"><strong>کوشا کاضمی</strong></td>
