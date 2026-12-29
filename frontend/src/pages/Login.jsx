@@ -29,11 +29,6 @@ export default function Login() {
     }
   }
 
-  function fillDemo(u) {
-    setUsername(u);
-    setPassword('123456');
-  }
-
   return (
     <div className="auth-page">
       <div className="auth-card">
@@ -65,16 +60,6 @@ export default function Login() {
         <div className="auth-links">
           <Link to="/register">ثبت‌نام</Link>
           <Link to="/forgot">فراموشی رمز عبور</Link>
-        </div>
-        <div className="demo-box">
-          <strong>حساب‌های آزمایشی</strong>
-          <p className="muted">رمز عبور همه حساب‌ها: 123456</p>
-          <div className="demo-list">
-            <button type="button" onClick={() => fillDemo('admin')}>admin — مدیر</button>
-            <button type="button" onClick={() => fillDemo('ostad1')}>ostad1 — استاد</button>
-            <button type="button" onClick={() => fillDemo('daneshjoo1')}>daneshjoo1 — دانشجو</button>
-            <button type="button" onClick={() => fillDemo('mehman1')}>mehman1 — دانشجوی مهمان</button>
-          </div>
         </div>
       </div>
     </div>
