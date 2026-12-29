@@ -25,7 +25,7 @@ export default function GradeExam() {
     setSelected(a);
     const initial = {};
     (a.answers || []).forEach((ans) => {
-      initial[ans.id ?? ans.question] = ans.score ?? '';
+      initial[ans.id ?? ans.question?.id] = ans.score ?? '';
     });
     setScores(initial);
   }
@@ -34,11 +34,22 @@ export default function GradeExam() {
     if (!selected) return;
     setError('');
     setMessage('');
-    try {
-      const answers = Object.entries(scores).map(([answer_id, score]) => ({
+    // Only send answers the professor actually scored; leaving a score
+    // blank must not zero an auto-graded MCQ answer.
+    const answers = Object.entries(scores)
+      .filter(
+        ([, score]) =>
+          score !== '' && score !== null && score !== undefined && !Number.isNaN(Number(score)),
+      )
+      .map(([answer_id, score]) => ({
         answer_id: Number(answer_id),
         score: Number(score),
       }));
+    if (answers.length === 0) {
+      setError('نمره‌ای وارد نشده است.');
+      return;
+    }
+    try {
       await gradeAttempt(selected.id, { answers });
       setMessage('نمره‌دهی ثبت شد.');
       load();
@@ -69,9 +80,9 @@ export default function GradeExam() {
           <tbody>
             {attempts.map((a) => (
               <tr key={a.id}>
-                <td>{a.user?.full_name || a.user?.username || a.user || '—'}</td>
+                <td>{a.student?.full_name || a.student?.username || '—'}</td>
                 <td>{a.status || '—'}</td>
-                <td>{a.score ?? '—'}</td>
+                <td>{a.total_score ?? '—'}</td>
                 <td>
                   <button className="btn small" onClick={() => openAttempt(a)}>
                     مشاهده پاسخ‌ها
@@ -85,17 +96,23 @@ export default function GradeExam() {
 
       {selected && (
         <section className="card">
-          <h3>پاسخ‌های {selected.user?.full_name || selected.user?.username || ''}</h3>
+          <h3>پاسخ‌های {selected.student?.full_name || selected.student?.username || ''}</h3>
           {(selected.answers || []).length === 0 ? (
             <p className="muted">پاسخی ثبت نشده است.</p>
           ) : (
             selected.answers.map((ans, i) => (
               <div key={ans.id ?? i} className="answer-row">
                 <p>
-                  <strong>پرسش:</strong> {ans.question_text || ans.question}
+                  <strong>پرسش:</strong> {ans.question?.text || '—'}
                 </p>
                 <p>
-                  <strong>پاسخ دانشجو:</strong> {ans.answer_text || ans.answer || '—'}
+                  <strong>پاسخ دانشجو:</strong>{' '}
+                  {ans.question?.qtype === 'mcq'
+                    ? ans.question?.options?.[ans.selected_option] ?? '—'
+                    : ans.text || '—'}
+                </p>
+                <p className="muted">
+                  نمره فعلی: {ans.score ?? '—'} از {ans.question?.points ?? '—'}
                 </p>
                 <label>
                   نمره (پاسخ تشریحی)
@@ -103,9 +120,9 @@ export default function GradeExam() {
                     type="number"
                     min="0"
                     dir="ltr"
-                    value={scores[ans.id ?? ans.question] ?? ''}
+                    value={scores[ans.id ?? ans.question?.id] ?? ''}
                     onChange={(e) =>
-                      setScores((s) => ({ ...s, [ans.id ?? ans.question]: e.target.value }))
+                      setScores((s) => ({ ...s, [ans.id ?? ans.question?.id]: e.target.value }))
                     }
                   />
                 </label>

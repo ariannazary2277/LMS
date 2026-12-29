@@ -25,6 +25,36 @@ def _is_professor_of_course(user, course):
     return user.role == "professor" and course.professor_id == user.id
 
 
+def _finalize_attempt(attempt):
+    """Grade the MCQ answers and close an attempt.
+
+    Used by ``submit`` and when the time limit expires: an attempt that
+    runs out of time is auto-submitted with whatever answers were saved,
+    so it never stays stuck ``in_progress`` forever.
+    """
+    total = 0.0
+    has_descriptive = False
+    for answer in attempt.answers.select_related("question"):
+        q = answer.question
+        if q.qtype == Question.QType.MCQ:
+            correct = answer.selected_option == q.correct_option
+            answer.score = float(q.points) if correct else 0.0
+            answer.is_graded = True
+            answer.save(update_fields=["score", "is_graded"])
+            total += answer.score
+        else:
+            has_descriptive = True
+    attempt.submitted_at = timezone.now()
+    if has_descriptive:
+        attempt.status = ExamAttempt.Status.WAITING_GRADING
+        attempt.total_score = None
+    else:
+        attempt.status = ExamAttempt.Status.GRADED
+        attempt.total_score = total
+    attempt.save(update_fields=["submitted_at", "status", "total_score"])
+    return attempt
+
+
 class ExamViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
 
@@ -103,7 +133,21 @@ class ExamViewSet(viewsets.ModelViewSet):
         exam = self.get_object()
         if not exam.is_published:
             return Response({"detail": "This exam is not published."}, status=status.HTTP_400_BAD_REQUEST)
-        if ExamAttempt.objects.filter(exam=exam, student=request.user).exists():
+        now = timezone.now()
+        if exam.available_from and now < exam.available_from:
+            return Response({"detail": "This exam has not started yet."}, status=status.HTTP_400_BAD_REQUEST)
+        if exam.available_to and now > exam.available_to:
+            return Response({"detail": "This exam is no longer available."}, status=status.HTTP_400_BAD_REQUEST)
+        existing = ExamAttempt.objects.filter(exam=exam, student=request.user).first()
+        if existing is not None:
+            if existing.status == ExamAttempt.Status.IN_PROGRESS and existing.is_past_deadline():
+                # The student never submitted: close the timed-out attempt
+                # instead of leaving it stuck in progress forever.
+                _finalize_attempt(existing)
+                return Response(
+                    {"detail": "The exam time limit expired; your attempt was auto-submitted."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             return Response({"detail": "You already have an attempt for this exam."}, status=status.HTTP_400_BAD_REQUEST)
         attempt = ExamAttempt.objects.create(exam=exam, student=request.user)
         data = ExamAttemptSerializer(attempt).data
@@ -117,12 +161,25 @@ class ExamViewSet(viewsets.ModelViewSet):
         if attempt.status != ExamAttempt.Status.IN_PROGRESS:
             return Response({"detail": "This attempt has already been submitted."}, status=status.HTTP_400_BAD_REQUEST)
         if attempt.is_past_deadline():
-            return Response({"detail": "The exam time limit has expired."}, status=status.HTTP_400_BAD_REQUEST)
+            _finalize_attempt(attempt)
+            return Response(
+                {"detail": "The exam time limit has expired; your attempt was auto-submitted."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         question_id = request.data.get("question_id")
         question = get_object_or_404(Question, pk=question_id, exam=exam)
         answer, _ = Answer.objects.get_or_create(attempt=attempt, question=question)
         if "selected_option" in request.data:
-            answer.selected_option = request.data.get("selected_option")
+            if question.qtype != Question.QType.MCQ:
+                return Response({"detail": "This question has no options."}, status=status.HTTP_400_BAD_REQUEST)
+            try:
+                selected = int(request.data.get("selected_option"))
+            except (TypeError, ValueError):
+                return Response({"detail": "selected_option must be an option index."}, status=status.HTTP_400_BAD_REQUEST)
+            options = question.options or []
+            if not 0 <= selected < len(options):
+                return Response({"detail": "selected_option is out of range."}, status=status.HTTP_400_BAD_REQUEST)
+            answer.selected_option = selected
         if "text" in request.data:
             answer.text = request.data.get("text") or ""
         answer.save()
@@ -135,27 +192,9 @@ class ExamViewSet(viewsets.ModelViewSet):
         attempt = get_object_or_404(ExamAttempt, exam=exam, student=request.user)
         if attempt.status != ExamAttempt.Status.IN_PROGRESS:
             return Response({"detail": "This attempt has already been submitted."}, status=status.HTTP_400_BAD_REQUEST)
-        # Auto-grade MCQ answers.
-        total = 0.0
-        has_descriptive = False
-        for answer in attempt.answers.select_related("question"):
-            q = answer.question
-            if q.qtype == Question.QType.MCQ:
-                correct = answer.selected_option == q.correct_option
-                answer.score = float(q.points) if correct else 0.0
-                answer.is_graded = True
-                answer.save(update_fields=["score", "is_graded"])
-                total += answer.score
-            else:
-                has_descriptive = True
-        attempt.submitted_at = timezone.now()
-        if has_descriptive:
-            attempt.status = ExamAttempt.Status.WAITING_GRADING
-            attempt.total_score = None
-        else:
-            attempt.status = ExamAttempt.Status.GRADED
-            attempt.total_score = total
-        attempt.save(update_fields=["submitted_at", "status", "total_score"])
+        # Auto-grade the MCQ answers and close the attempt (also the
+        # auto-submit path when the time limit has already expired).
+        _finalize_attempt(attempt)
         return Response(ExamAttemptSerializer(attempt).data)
 
     @action(detail=True, methods=["get"], url_path="result")
@@ -191,9 +230,27 @@ class ExamViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Only the course professor may grade attempts.")
         if attempt.status == ExamAttempt.Status.IN_PROGRESS:
             return Response({"detail": "This attempt has not been submitted yet."}, status=status.HTTP_400_BAD_REQUEST)
-        for item in request.data.get("answers", []):
-            answer = get_object_or_404(Answer, pk=item.get("answer_id"), attempt=attempt)
-            answer.score = float(item.get("score", 0))
+        items = request.data.get("answers", [])
+        if not isinstance(items, list):
+            return Response({"detail": "answers must be a list."}, status=status.HTTP_400_BAD_REQUEST)
+        for item in items:
+            if not isinstance(item, dict):
+                return Response({"detail": "Each answer must be an object."}, status=status.HTTP_400_BAD_REQUEST)
+            try:
+                answer_id = int(item.get("answer_id"))
+            except (TypeError, ValueError):
+                return Response({"detail": "answer_id must be an integer."}, status=status.HTTP_400_BAD_REQUEST)
+            answer = get_object_or_404(Answer, pk=answer_id, attempt=attempt)
+            try:
+                score = float(item.get("score"))
+            except (TypeError, ValueError):
+                return Response({"detail": "score must be a number."}, status=status.HTTP_400_BAD_REQUEST)
+            if score < 0 or score > answer.question.points:
+                return Response(
+                    {"detail": f"score must be between 0 and {answer.question.points}."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            answer.score = score
             answer.is_graded = True
             answer.save(update_fields=["score", "is_graded"])
         total = sum(a.score or 0 for a in attempt.answers.all())

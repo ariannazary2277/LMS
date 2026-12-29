@@ -1,0 +1,10 @@
+# Kept out of the Docker image: local secrets, dev database, uploads
+# and bytecode must never be baked into the image.
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+db.sqlite3
+media/
+*.log

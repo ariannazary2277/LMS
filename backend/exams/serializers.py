@@ -27,8 +27,25 @@ class ExamSerializer(serializers.ModelSerializer):
     class Meta:
         model = Exam
         fields = ("id", "course", "title", "description", "time_limit_minutes",
+                  "available_from", "available_to",
                   "show_result", "is_published", "created_by", "created_at", "questions")
         read_only_fields = ("id", "course", "created_by", "created_at", "questions")
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        is_owner_professor = (
+            request is not None
+            and request.user.is_authenticated
+            and request.user.role == "professor"
+            and instance.course.professor_id == request.user.id
+        )
+        if not is_owner_professor:
+            # Students must never see the correct answers before (or during)
+            # the exam; only the course professor may.
+            for q in data.get("questions", []):
+                q.pop("correct_option", None)
+        return data
 
 
 class ExamCreateSerializer(serializers.ModelSerializer):
@@ -38,8 +55,54 @@ class ExamCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Exam
         fields = ("id", "title", "description", "time_limit_minutes",
+                  "available_from", "available_to",
                   "show_result", "is_published", "questions")
         read_only_fields = ("id",)
+
+    def validate(self, data):
+        available_from = data.get(
+            "available_from",
+            getattr(self.instance, "available_from", None) if self.instance else None,
+        )
+        available_to = data.get(
+            "available_to",
+            getattr(self.instance, "available_to", None) if self.instance else None,
+        )
+        if available_from and available_to and available_from >= available_to:
+            raise serializers.ValidationError(
+                "available_from must be before available_to."
+            )
+        return data
+
+    def validate_questions(self, value):
+        for q in value or []:
+            qtype = q.get("qtype", "mcq")
+            if qtype == "mcq":
+                options = q.get("options")
+                if not isinstance(options, list) or len(
+                    [o for o in options if str(o).strip()]
+                ) < 2:
+                    raise serializers.ValidationError(
+                        "Each multiple-choice question needs at least two options."
+                    )
+                correct = q.get("correct_option")
+                if (
+                    correct is None
+                    or isinstance(correct, bool)
+                    or not isinstance(correct, int)
+                    or not 0 <= correct < len(options)
+                ):
+                    raise serializers.ValidationError(
+                        "correct_option must be a valid 0-based option index."
+                    )
+            elif qtype == "descriptive":
+                if q.get("options") or q.get("correct_option") is not None:
+                    raise serializers.ValidationError(
+                        "Descriptive questions must not have options or a correct option."
+                    )
+            else:
+                raise serializers.ValidationError(f"Invalid question type: {qtype}.")
+        return value
 
     def _save_questions(self, exam, questions_data):
         for q in questions_data:
@@ -53,6 +116,12 @@ class ExamCreateSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         questions_data = validated_data.pop("questions", None)
+        if questions_data is not None and instance.attempts.exists():
+            # Replacing the questions would cascade-delete students'
+            # answers and grading history; refuse once anyone started.
+            raise serializers.ValidationError(
+                {"questions": "Cannot change the questions after students have started this exam."}
+            )
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
         instance.save()

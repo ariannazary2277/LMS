@@ -60,6 +60,24 @@ class CourseViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Only professors may create courses.")
         serializer.save(professor=self.request.user)
 
+    @action(detail=False, methods=["get"], url_path="discoverable")
+    def discoverable(self, request):
+        """GET /api/courses/discoverable/ — active courses the user has
+        no approved membership in (UC-10/UC-14): students and guests need
+        to see a course before they can request access to it."""
+        user = request.user
+        qs = (
+            Course.objects.filter(is_active=True)
+            .exclude(memberships__user=user, memberships__status="approved")
+            .exclude(professor=user)
+            .select_related("professor")
+            .distinct()
+        )
+        page = self.paginate_queryset(qs)
+        if page is not None:
+            return self.get_paginated_response(CourseSerializer(page, many=True).data)
+        return Response(CourseSerializer(qs, many=True).data)
+
     def destroy(self, request, *args, **kwargs):
         # DELETE deactivates instead of hard-deleting.
         course = self.get_object()
@@ -208,8 +226,12 @@ class MaterialViewSet(viewsets.ModelViewSet):
         attachment = material.attachments.order_by("-uploaded_at").first()
         if attachment is None or not attachment.file:
             return Response({"detail": "No file attached to this material."}, status=status.HTTP_404_NOT_FOUND)
+        try:
+            file_handle = attachment.file.open("rb")
+        except FileNotFoundError:
+            return Response({"detail": "The attached file is missing from storage."}, status=status.HTTP_404_NOT_FOUND)
         return FileResponse(
-            attachment.file.open("rb"),
+            file_handle,
             as_attachment=True,
             filename=attachment.original_name or attachment.file.name,
         )

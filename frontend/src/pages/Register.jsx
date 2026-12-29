@@ -14,6 +14,7 @@ export default function Register() {
     role: 'student',
   });
   const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
   function set(field, value) {
@@ -23,6 +24,7 @@ export default function Register() {
   async function onSubmit(e) {
     e.preventDefault();
     setError('');
+    setMessage('');
     if (!form.username.trim() || !form.password || !form.full_name.trim()) {
       setError('نام کاربری، نام کامل و رمز عبور الزامی هستند.');
       return;
@@ -30,10 +32,18 @@ export default function Register() {
     setBusy(true);
     try {
       await apiRegister(form);
-      await login(form.username.trim(), form.password);
-      navigate('/', { replace: true });
     } catch (err) {
       setError(extractError(err));
+      setBusy(false);
+      return;
+    }
+    try {
+      await login(form.username.trim(), form.password);
+      navigate('/', { replace: true });
+    } catch {
+      // Registration succeeded but the account is waiting for admin
+      // approval (ADMIN_APPROVAL_REQUIRED): logging in is not possible yet.
+      setMessage('ثبت‌نام انجام شد؛ حساب شما در انتظار تایید مدیر سامانه است. پس از تایید می‌توانید وارد شوید.');
     } finally {
       setBusy(false);
     }
@@ -45,26 +55,27 @@ export default function Register() {
         <h1>ثبت‌نام در سامانه</h1>
         <p className="muted">ثبت‌نام در سامانه آزاد است؛ پس از ثبت‌نام وارد داشبورد می‌شوید.</p>
         {error && <div className="alert error">{error}</div>}
+        {message && <div className="alert success">{message}</div>}
         <form onSubmit={onSubmit}>
           <label>
             نام کاربری
-            <input value={form.username} onChange={(e) => set(e.target.value, 'username')} autoComplete="username" />
+            <input value={form.username} onChange={(e) => set('username', e.target.value)} autoComplete="username" />
           </label>
           <label>
             نام کامل
-            <input value={form.full_name} onChange={(e) => set(e.target.value, 'full_name')} />
+            <input value={form.full_name} onChange={(e) => set('full_name', e.target.value)} />
           </label>
           <label>
             ایمیل
-            <input type="email" value={form.email} onChange={(e) => set(e.target.value, 'email')} autoComplete="email" dir="ltr" />
+            <input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} autoComplete="email" dir="ltr" />
           </label>
           <label>
             رمز عبور
-            <input type="password" value={form.password} onChange={(e) => set(e.target.value, 'password')} autoComplete="new-password" />
+            <input type="password" value={form.password} onChange={(e) => set('password', e.target.value)} autoComplete="new-password" />
           </label>
           <label>
             نقش
-            <select value={form.role} onChange={(e) => set(e.target.value, 'role')}>
+            <select value={form.role} onChange={(e) => set('role', e.target.value)}>
               <option value="student">دانشجو</option>
               <option value="professor">استاد</option>
               <option value="guest">دانشجوی مهمان</option>

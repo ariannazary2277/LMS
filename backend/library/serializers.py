@@ -29,7 +29,9 @@ class ResourceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Resource
         fields = ("id", "title", "author", "category", "description", "uploaded_by", "status", "is_active", "created_at", "files", "file")
-        read_only_fields = ("id", "uploaded_by", "status", "created_at", "files")
+        # status and is_active are decided by the moderation flow (admin
+        # approve/reject/deactivate), not by the uploader.
+        read_only_fields = ("id", "uploaded_by", "status", "is_active", "created_at", "files")
 
     def validate_file(self, value):
         return validate_uploaded_file(value)

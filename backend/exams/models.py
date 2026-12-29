@@ -16,6 +16,10 @@ class Exam(models.Model):
     description = models.TextField(blank=True)
     # COMPLEMENTARY (proposal 4.2): time limit in minutes; None = no limit.
     time_limit_minutes = models.PositiveIntegerField(null=True, blank=True)
+    # Exam availability window (sequence diagram: a student may start only
+    # within the time window). Both null = always available.
+    available_from = models.DateTimeField(null=True, blank=True)
+    available_to = models.DateTimeField(null=True, blank=True)
     show_result = models.BooleanField(default=True)
     is_published = models.BooleanField(default=False)
     created_by = models.ForeignKey(

@@ -4,6 +4,14 @@ import {
   listResources, getResource, downloadResource, createResource, extractError,
 } from '../api.js';
 
+const CATEGORY_LABEL = {
+  book: 'کتاب',
+  article: 'مقاله',
+  notes: 'جزوه',
+  video: 'ویدیو',
+  other: 'سایر',
+};
+
 export default function Library() {
   const { user } = useAuth();
   const isProfessor = user?.role === 'professor';
@@ -18,7 +26,7 @@ export default function Library() {
 
   const [title, setTitle] = useState('');
   const [resAuthor, setResAuthor] = useState('');
-  const [resCategory, setResCategory] = useState('');
+  const [resCategory, setResCategory] = useState('other');
   const [resDesc, setResDesc] = useState('');
   const [resFile, setResFile] = useState(null);
 
@@ -82,7 +90,7 @@ export default function Library() {
       await createResource(fd);
       setTitle('');
       setResAuthor('');
-      setResCategory('');
+      setResCategory('other');
       setResDesc('');
       setResFile(null);
       setMessage('منبع در کتابخانه ثبت شد.');
@@ -104,11 +112,14 @@ export default function Library() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <input
-          placeholder="دسته‌بندی"
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-        />
+        <select value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option value="">همه دسته‌ها</option>
+          {Object.entries(CATEGORY_LABEL).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
         <input
           placeholder="نویسنده"
           value={author}
@@ -132,7 +143,13 @@ export default function Library() {
             </label>
             <label>
               دسته‌بندی
-              <input value={resCategory} onChange={(e) => setResCategory(e.target.value)} />
+              <select value={resCategory} onChange={(e) => setResCategory(e.target.value)}>
+                {Object.entries(CATEGORY_LABEL).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
             </label>
             <label>
               توضیحات
@@ -158,10 +175,12 @@ export default function Library() {
               <h3>{r.title}</h3>
               <p className="muted">
                 {r.author || 'نویسنده نامشخص'}
-                {r.category ? ` — ${r.category}` : ''}
+                {r.category ? ` — ${CATEGORY_LABEL[r.category] || r.category}` : ''}
               </p>
               <button className="btn small" onClick={() => onSelect(r.id)}>مشاهده جزئیات</button>
-              <button className="btn small" onClick={() => onDownload(r.id, r.title)}>دانلود</button>
+              {r.files && r.files.length > 0 && (
+                <button className="btn small" onClick={() => onDownload(r.id, r.title)}>دانلود</button>
+              )}
             </article>
           ))}
         </div>
@@ -171,11 +190,13 @@ export default function Library() {
         <section className="card">
           <h3>{selected.title}</h3>
           <p>نویسنده: {selected.author || '—'}</p>
-          <p>دسته‌بندی: {selected.category || '—'}</p>
+          <p>دسته‌بندی: {CATEGORY_LABEL[selected.category] || selected.category || '—'}</p>
           <p className="muted">{selected.description || ''}</p>
-          <button className="btn primary" onClick={() => onDownload(selected.id, selected.title)}>
-            دانلود منبع
-          </button>
+          {selected.files && selected.files.length > 0 && (
+            <button className="btn primary" onClick={() => onDownload(selected.id, selected.title)}>
+              دانلود منبع
+            </button>
+          )}
           <button className="btn" onClick={() => setSelected(null)}>بستن</button>
         </section>
       )}

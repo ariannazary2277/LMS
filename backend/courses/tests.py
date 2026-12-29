@@ -100,3 +100,23 @@ class CourseFlowTests(TestCase):
         course.refresh_from_db()
         self.assertFalse(course.is_active)
         self.assertTrue(Course.objects.filter(pk=course.pk).exists())
+
+    def test_discoverable_lists_courses_without_membership(self):
+        course = Course.objects.create(title="Networks", professor=self.professor)
+        other = Course.objects.create(title="Databases", professor=self.professor2)
+        self._auth(self.student)
+        # Neither course is visible in the normal list yet...
+        resp = self.client.get("/api/courses/")
+        self.assertEqual(resp.data["results"], [])
+        # ...but both are discoverable, so access can be requested.
+        resp = self.client.get("/api/courses/discoverable/")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual({c["id"] for c in resp.data["results"]}, {course.id, other.id})
+        # After approval, the course leaves the discoverable list.
+        resp = self.client.post(f"/api/courses/{course.id}/request-access/", {}, format="json")
+        req_id = resp.data["id"]
+        self._auth(self.professor)
+        self.client.post(f"/api/courses/{course.id}/requests/{req_id}/approve/", {}, format="json")
+        self._auth(self.student)
+        resp = self.client.get("/api/courses/discoverable/")
+        self.assertEqual({c["id"] for c in resp.data["results"]}, {other.id})

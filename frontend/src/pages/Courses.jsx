@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import {
-  listCourses, createCourse, requestAccess, extractError,
+  listCourses, listDiscoverableCourses, createCourse, requestAccess, extractError,
 } from '../api.js';
 
 export default function Courses() {
   const { user } = useAuth();
   const isProfessor = user?.role === 'professor';
   const [courses, setCourses] = useState([]);
+  const [discoverable, setDiscoverable] = useState([]);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(true);
@@ -21,6 +22,11 @@ export default function Courses() {
       .then((data) => setCourses(data.results || []))
       .catch((err) => setError(extractError(err)))
       .finally(() => setLoading(false));
+    if (!isProfessor) {
+      listDiscoverableCourses()
+        .then((data) => setDiscoverable(data.results || []))
+        .catch(() => setDiscoverable([]));
+    }
   }
 
   useEffect(load, []);
@@ -50,6 +56,7 @@ export default function Courses() {
     try {
       await requestAccess(id);
       setMessage('درخواست دسترسی ثبت شد و در انتظار تایید استاد است.');
+      load();
     } catch (err) {
       setError(extractError(err));
     }
@@ -82,7 +89,7 @@ export default function Courses() {
 
       <p className="muted">
         فهرست زیر فقط شامل کورس‌هایی است که به آن‌ها دسترسی دارید
-        {isProfessor ? ' (کورس‌های خودتان)' : ' یا می‌توانید درخواست دسترسی بدهید'}.
+        {isProfessor ? ' (کورس‌های خودتان)' : ''}.
       </p>
       {courses.length === 0 ? (
         <p className="muted">کورسی یافت نشد.</p>
@@ -94,14 +101,31 @@ export default function Courses() {
                 <Link to={`/courses/${c.id}`}>{c.title}</Link>
               </h3>
               <p className="muted">{c.description || 'بدون توضیح'}</p>
-              {!isProfessor && (
-                <button className="btn" onClick={() => onRequest(c.id)}>
-                  درخواست دسترسی
-                </button>
-              )}
             </article>
           ))}
         </div>
+      )}
+
+      {!isProfessor && discoverable.length > 0 && (
+        <>
+          <h3>کورس‌های دیگر — درخواست دسترسی</h3>
+          <p className="muted">
+            این کورس‌ها را هنوز ندارید؛ با درخواست دسترسی، پس از تایید استاد به
+            آن‌ها اضافه می‌شوید.
+          </p>
+          <div className="grid">
+            {discoverable.map((c) => (
+              <article className="card" key={c.id}>
+                <h3>{c.title}</h3>
+                <p className="muted">{c.description || 'بدون توضیح'}</p>
+                <p className="muted">استاد: {c.professor?.full_name || c.professor?.username || '—'}</p>
+                <button className="btn" onClick={() => onRequest(c.id)}>
+                  درخواست دسترسی
+                </button>
+              </article>
+            ))}
+          </div>
+        </>
       )}
     </div>
   );

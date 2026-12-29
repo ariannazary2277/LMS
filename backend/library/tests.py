@@ -85,3 +85,42 @@ class LibraryTests(TestCase):
         self.client.force_authenticate(user=self.student)
         resp = self.client.post(f"/api/library/resources/{self.resource.id}/approve/")
         self.assertEqual(resp.status_code, 403)
+
+    def test_professor_cannot_edit_another_professors_resource(self):
+        other = User.objects.create_user(username="ostad2", password="123456", role="professor")
+        self.client.force_authenticate(user=other)
+        resp = self.client.patch(
+            f"/api/library/resources/{self.resource.id}/",
+            {"title": "Hijacked"}, format="json",
+        )
+        self.assertEqual(resp.status_code, 403)
+        resp = self.client.delete(f"/api/library/resources/{self.resource.id}/")
+        self.assertEqual(resp.status_code, 403)
+        self.resource.refresh_from_db()
+        self.assertTrue(self.resource.is_active)
+
+    def test_professor_sees_own_pending_resource(self):
+        self.client.force_authenticate(user=self.professor)
+        resp = self.client.post(
+            "/api/library/resources/",
+            {"title": "Pending Book", "author": "A", "category": "book"}, format="json",
+        )
+        self.assertEqual(resp.status_code, 201, resp.content)
+        resource_id = resp.data["id"]
+        # The uploader can open their own pending resource...
+        resp = self.client.get(f"/api/library/resources/{resource_id}/")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        # ...but other users cannot see it until an admin approves it.
+        self.client.force_authenticate(user=self.student)
+        resp = self.client.get(f"/api/library/resources/{resource_id}/")
+        self.assertEqual(resp.status_code, 404)
+
+    def test_professor_cannot_toggle_is_active(self):
+        self.client.force_authenticate(user=self.professor)
+        resp = self.client.patch(
+            f"/api/library/resources/{self.resource.id}/",
+            {"is_active": False}, format="json",
+        )
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.resource.refresh_from_db()
+        self.assertTrue(self.resource.is_active)

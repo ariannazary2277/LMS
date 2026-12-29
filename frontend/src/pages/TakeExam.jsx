@@ -68,8 +68,15 @@ export default function TakeExam() {
       const data = await startExam(id);
       setAttempt(data);
       setStarted(true);
-      const limit = data.time_limit_minutes ?? exam?.time_limit_minutes;
-      if (limit) setRemaining(Number(limit) * 60);
+      // The countdown runs from the server-side deadline, not from the
+      // full time limit, so it stays correct even if the response was slow.
+      if (data.deadline) {
+        const ms = new Date(data.deadline).getTime() - Date.now();
+        setRemaining(Math.max(0, Math.ceil(ms / 1000)));
+      } else {
+        const limit = data.time_limit_minutes ?? exam?.time_limit_minutes;
+        if (limit) setRemaining(Number(limit) * 60);
+      }
     } catch (err) {
       setError(extractError(err));
     }
@@ -118,6 +125,11 @@ export default function TakeExam() {
   }
 
   if (!started) {
+    const now = Date.now();
+    const notStarted =
+      exam.available_from && now < new Date(exam.available_from).getTime();
+    const expired =
+      exam.available_to && now > new Date(exam.available_to).getTime();
     return (
       <div>
         <h2>{exam.title}</h2>
@@ -125,9 +137,28 @@ export default function TakeExam() {
         {exam.time_limit_minutes && (
           <p>محدودیت زمانی: {exam.time_limit_minutes} دقیقه (قابلیت تکمیلی)</p>
         )}
+        {(exam.available_from || exam.available_to) && (
+          <p>
+            بازه شرکت در آزمون:{' '}
+            {exam.available_from
+              ? `از ${new Date(exam.available_from).toLocaleString('fa-IR')}`
+              : ''}
+            {exam.available_to
+              ? ` تا ${new Date(exam.available_to).toLocaleString('fa-IR')}`
+              : ''}
+          </p>
+        )}
         <p>تعداد پرسش‌ها: {questions.length}</p>
         {error && <div className="alert error">{error}</div>}
-        <button className="btn primary" onClick={onStart}>شروع آزمون</button>
+        {notStarted && (
+          <div className="alert">آزمون هنوز شروع نشده است.</div>
+        )}
+        {expired && (
+          <div className="alert">مهلت شرکت در این آزمون به پایان رسیده است.</div>
+        )}
+        <button className="btn primary" onClick={onStart} disabled={notStarted || expired}>
+          شروع آزمون
+        </button>
       </div>
     );
   }
