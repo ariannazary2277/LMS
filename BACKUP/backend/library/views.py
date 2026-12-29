@@ -1,0 +1,134 @@
+"""Virtual library views (proposal 3.4, UC-18..UC-23).
+
+Public listing shows only approved + active resources. A professor
+upload starts as ``status='pending'`` (UC-18) and is visible only
+after a system admin approves it (UC-22); the admin may reject or
+deactivate it (UC-23), with every decision recorded in
+ModerationHistory. Download requires authentication.
+"""
+from django.db.models import Q
+from django.http import FileResponse
+from django.shortcuts import get_object_or_404
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
+from core.activity import log_activity
+from core.permissions import IsAdmin
+from .models import ModerationHistory, Resource
+from .serializers import ModerationHistorySerializer, ResourceSerializer
+
+
+class ResourceViewSet(viewsets.ModelViewSet):
+    serializer_class = ResourceSerializer
+    permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+
+    def get_queryset(self):
+        qs = Resource.objects.filter(
+            is_active=True, status=Resource.Status.APPROVED
+        ).select_related("uploaded_by")
+        search = self.request.query_params.get("search")
+        if search:
+            qs = qs.filter(Q(title__icontains=search) | Q(author__icontains=search))
+        category = self.request.query_params.get("category")
+        if category:
+            qs = qs.filter(category=category)
+        author = self.request.query_params.get("author")
+        if author:
+            qs = qs.filter(author__icontains=author)
+        return qs
+
+    def perform_create(self, serializer):
+        if self.request.user.role != "professor":
+            raise PermissionDenied("Only professors may add library resources.")
+        # UC-18: a new upload waits for admin review (UC-22).
+        serializer.save(uploaded_by=self.request.user, status=Resource.Status.PENDING)
+
+    def perform_update(self, serializer):
+        if self.request.user.role not in ("professor", "admin"):
+            raise PermissionDenied("Only professors or admins may edit library resources.")
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        if self.request.user.role not in ("professor", "admin"):
+            raise PermissionDenied("Only professors or admins may delete library resources.")
+        instance.is_active = False
+        instance.save(update_fields=["is_active"])
+
+    @action(detail=True, methods=["get"], url_path="download")
+    def download(self, request, pk=None):
+        resource = get_object_or_404(
+            Resource, pk=pk, is_active=True, status=Resource.Status.APPROVED
+        )
+        primary = resource.files.filter(is_primary=True).first() or resource.files.first()
+        if primary is None or not primary.file:
+            return Response({"detail": "No file attached to this resource."}, status=status.HTTP_404_NOT_FOUND)
+        return FileResponse(
+            primary.file.open("rb"),
+            as_attachment=True,
+            filename=primary.file_name or primary.file.name,
+        )
+
+    # -- admin moderation (UC-22/UC-23) ------------------------------------
+    def _moderate(self, request, pk, action):
+        resource = get_object_or_404(Resource, pk=pk)
+        reason = request.data.get("reason", "")
+        if action == ModerationHistory.Action.APPROVE:
+            resource.status = Resource.Status.APPROVED
+            resource.is_active = True
+        elif action == ModerationHistory.Action.REJECT:
+            resource.status = Resource.Status.REJECTED
+            resource.is_active = False
+        elif action == ModerationHistory.Action.DEACTIVATE:
+            resource.is_active = False
+        elif action == ModerationHistory.Action.REACTIVATE:
+            resource.is_active = True
+            if resource.status == Resource.Status.REJECTED:
+                resource.status = Resource.Status.APPROVED
+        resource.save(update_fields=["status", "is_active"])
+        ModerationHistory.objects.create(
+            resource=resource, reviewed_by=request.user, action=action, reason=reason
+        )
+        log_activity(
+            request.user, f"moderation_{action}",
+            f"Resource '{resource.title}' {action} (reason: {reason})",
+        )
+        return Response(ResourceSerializer(resource).data)
+
+    @action(detail=False, methods=["get"], url_path="moderation",
+            permission_classes=[IsAuthenticated, IsAdmin])
+    def moderation(self, request):
+        """GET /api/library/resources/moderation/?status= — UC-22 queue."""
+        qs = Resource.objects.all().select_related("uploaded_by").order_by("-created_at")
+        status_filter = request.query_params.get("status")
+        if status_filter:
+            qs = qs.filter(status=status_filter)
+        page = self.paginate_queryset(qs)
+        serializer = ResourceSerializer(page if page is not None else qs, many=True)
+        if page is not None:
+            return self.get_paginated_response(serializer.data)
+        return Response(serializer.data)
+
+    @action(detail=True, methods=["post"], url_path="approve",
+            permission_classes=[IsAuthenticated, IsAdmin])
+    def approve(self, request, pk=None):
+        return self._moderate(request, pk, ModerationHistory.Action.APPROVE)
+
+    @action(detail=True, methods=["post"], url_path="reject",
+            permission_classes=[IsAuthenticated, IsAdmin])
+    def reject(self, request, pk=None):
+        return self._moderate(request, pk, ModerationHistory.Action.REJECT)
+
+    @action(detail=True, methods=["post"], url_path="deactivate",
+            permission_classes=[IsAuthenticated, IsAdmin])
+    def deactivate(self, request, pk=None):
+        return self._moderate(request, pk, ModerationHistory.Action.DEACTIVATE)
+
+    @action(detail=True, methods=["post"], url_path="reactivate",
+            permission_classes=[IsAuthenticated, IsAdmin])
+    def reactivate(self, request, pk=None):
+        return self._moderate(request, pk, ModerationHistory.Action.REACTIVATE)

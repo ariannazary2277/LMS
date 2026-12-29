@@ -1,0 +1,71 @@
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+
+from core.permissions import (
+    IsCourseMemberOrProfessor,
+    IsProfessor,
+    IsStudentOrGuest,
+    user_can_access_course,
+)
+from courses.models import Course, CourseMembership
+
+User = get_user_model()
+
+
+class _FakeRequest:
+    def __init__(self, user):
+        self.user = user
+
+
+class PermissionHelperTests(TestCase):
+    def setUp(self):
+        self.professor = User.objects.create_user(
+            username="ostad", password="123456", role="professor"
+        )
+        self.student = User.objects.create_user(
+            username="daneshjoo", password="123456", role="student"
+        )
+        self.guest = User.objects.create_user(
+            username="mehman", password="123456", role="guest"
+        )
+        self.course = Course.objects.create(
+            title="Networks", professor=self.professor
+        )
+
+    def test_professor_can_access_own_course(self):
+        self.assertTrue(user_can_access_course(self.professor, self.course))
+
+    def test_student_without_membership_cannot_access(self):
+        self.assertFalse(user_can_access_course(self.student, self.course))
+
+    def test_guest_without_grant_cannot_access(self):
+        self.assertFalse(user_can_access_course(self.guest, self.course))
+
+    def test_approved_membership_grants_access(self):
+        CourseMembership.objects.create(
+            user=self.student, course=self.course, status="approved"
+        )
+        self.assertTrue(user_can_access_course(self.student, self.course))
+
+    def test_pending_membership_does_not_grant_access(self):
+        CourseMembership.objects.create(
+            user=self.student, course=self.course, status="pending"
+        )
+        self.assertFalse(user_can_access_course(self.student, self.course))
+
+    def test_is_professor_permission(self):
+        self.assertTrue(IsProfessor().has_permission(_FakeRequest(self.professor), None))
+        self.assertFalse(IsProfessor().has_permission(_FakeRequest(self.student), None))
+
+    def test_is_student_or_guest_permission(self):
+        self.assertTrue(IsStudentOrGuest().has_permission(_FakeRequest(self.student), None))
+        self.assertTrue(IsStudentOrGuest().has_permission(_FakeRequest(self.guest), None))
+        self.assertFalse(IsStudentOrGuest().has_permission(_FakeRequest(self.professor), None))
+
+    def test_object_permission_for_member(self):
+        CourseMembership.objects.create(
+            user=self.student, course=self.course, status="approved"
+        )
+        perm = IsCourseMemberOrProfessor()
+        self.assertTrue(perm.has_object_permission(_FakeRequest(self.student), None, self.course))
+        self.assertFalse(perm.has_object_permission(_FakeRequest(self.guest), None, self.course))
