@@ -109,7 +109,7 @@ export default function TakeExam() {
   if (submitted) {
     return (
       <div>
-        <h2>{exam.title}</h2>
+        <div className="page-head"><h1 className="page-title">{exam.title}</h1></div>
         {message && <div className="alert success">{message}</div>}
         {result ? (
           <section className="card">
@@ -132,7 +132,7 @@ export default function TakeExam() {
       exam.available_to && now > new Date(exam.available_to).getTime();
     return (
       <div>
-        <h2>{exam.title}</h2>
+        <div className="page-head"><h1 className="page-title">{exam.title}</h1></div>
         <p className="muted">{exam.description || ''}</p>
         {exam.time_limit_minutes && (
           <p>محدودیت زمانی: {exam.time_limit_minutes} دقیقه (قابلیت تکمیلی)</p>
@@ -165,9 +165,12 @@ export default function TakeExam() {
 
   return (
     <div>
-      <h2>{exam.title}</h2>
+      <div className="page-head"><h1 className="page-title">{exam.title}</h1></div>
       {remaining !== null && (
-        <div className="timer">زمان باقی‌مانده: {formatRemaining(remaining)}</div>
+        <div className="timer-bar">
+          <span>زمان باقی‌مانده</span>
+          <span className={`timer-pill ${remaining < 120 ? 'danger' : ''}`}>{formatRemaining(remaining)}</span>
+        </div>
       )}
       {error && <div className="alert error">{error}</div>}
       {message && <div className="alert success">{message}</div>}
@@ -185,7 +188,7 @@ export default function TakeExam() {
             {q.qtype === 'mcq' || q.options ? (
               <div className="options">
                 {(q.options || []).map((opt, i) => (
-                  <label key={i} className="option">
+                  <label key={i} className={`option-card ${answers[q.id ?? idx] === i ? 'selected' : ''}`}>
                     <input
                       type="radio"
                       name={`q-${q.id ?? idx}`}
@@ -198,7 +201,7 @@ export default function TakeExam() {
               </div>
             ) : (
               <textarea
-                rows={4}
+                rows={5}
                 value={answers[q.id ?? idx] || ''}
                 onChange={(e) => setAnswer(q.id ?? idx, e.target.value)}
                 placeholder="پاسخ تشریحی خود را بنویسید…"

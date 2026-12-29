@@ -231,13 +231,13 @@ export default function CourseDetail() {
 
   return (
     <div>
-      <h2>{course.title}</h2>
+      <div className="page-head"><h1 className="page-title">{course.title}</h1></div>
       <p className="muted">{course.description || 'بدون توضیح'}</p>
       {error && <div className="alert error">{error}</div>}
       {message && <div className="alert success">{message}</div>}
 
-      <section className="card">
-        <h3>محتوای آموزشی</h3>
+      <section className="form-card">
+        <h3 className="section-title">محتوای آموزشی</h3>
         {materials.length === 0 ? (
           <p className="muted">هنوز محتوایی ثبت نشده است.</p>
         ) : (
@@ -296,7 +296,7 @@ export default function CourseDetail() {
       {isProfessor && (
         <>
           <section className="card">
-            <h3>درخواست‌های عضویت</h3>
+            <h3 className="section-title">درخواست‌های عضویت</h3>
             {requests.length === 0 ? (
               <p className="muted">درخواست در انتظاری وجود ندارد.</p>
             ) : (
@@ -321,8 +321,8 @@ export default function CourseDetail() {
           </section>
 
           <section className="card">
-            <h3>ایجاد آزمون</h3>
-            <form onSubmit={onCreateExam}>
+            <h3 className="section-title">ایجاد آزمون</h3>
+            <form onSubmit={onCreateExam} className="form-grid" style={{gridTemplateColumns:"1fr"}}>
               <label>
                 عنوان آزمون
                 <input value={examTitle} onChange={(e) => setExamTitle(e.target.value)} />
@@ -372,7 +372,7 @@ export default function CourseDetail() {
 
               <h4>پرسش‌ها</h4>
               {examQuestions.map((q, qi) => (
-                <div className="card" key={qi}>
+                <div className="form-card" key={qi}>
                   <label>
                     پرسش {qi + 1}
                     <input
@@ -466,7 +466,7 @@ export default function CourseDetail() {
       )}
 
       <section className="card">
-        <h3>آزمون‌های کورس</h3>
+        <h3 className="section-title">آزمون‌های کورس</h3>
         {exams.length === 0 ? (
           <p className="muted">آزمونی برای این کورس منتشر نشده است.</p>
         ) : (

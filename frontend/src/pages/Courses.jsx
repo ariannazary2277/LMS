@@ -5,6 +5,14 @@ import {
   listCourses, listDiscoverableCourses, createCourse, requestAccess, extractError,
 } from '../api.js';
 
+function SearchIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" />
+    </svg>
+  );
+}
+
 export default function Courses() {
   const { user } = useAuth();
   const isProfessor = user?.role === 'professor';
@@ -15,6 +23,7 @@ export default function Courses() {
   const [loading, setLoading] = useState(true);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [query, setQuery] = useState('');
 
   function load() {
     setLoading(true);
@@ -64,22 +73,38 @@ export default function Courses() {
 
   if (loading) return <div className="loading">در حال بارگذاری…</div>;
 
+  const q = query.trim();
+  const visibleCourses = q ? courses.filter((c) => c.title.includes(q)) : courses;
+  const visibleDiscoverable = q ? discoverable.filter((c) => c.title.includes(q)) : discoverable;
+
   return (
     <div>
-      <h2>دوره‌ها</h2>
+      <div className="page-head"><h1 className="page-title">دوره‌ها</h1></div>
       {error && <div className="alert error">{error}</div>}
       {message && <div className="alert success">{message}</div>}
 
+      <div className="search-form" style={{ marginBottom: '1rem' }}>
+        <div className="search-wrap">
+          <span className="search-icon"><SearchIcon /></span>
+          <input
+            className="search-input"
+            placeholder="جست‌وجوی کورس…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+      </div>
+
       {isProfessor && (
-        <section className="card">
+        <section className="form-card">
           <h3>ایجاد کورس جدید</h3>
           <form onSubmit={onCreate}>
             <label>
-              عنوان کورس
+              <span>عنوان کورس</span>
               <input value={title} onChange={(e) => setTitle(e.target.value)} />
             </label>
             <label>
-              توضیحات
+              <span>توضیحات</span>
               <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
             </label>
             <button className="btn primary" type="submit">ایجاد کورس</button>
@@ -91,37 +116,46 @@ export default function Courses() {
         فهرست زیر فقط شامل کورس‌هایی است که به آن‌ها دسترسی دارید
         {isProfessor ? ' (کورس‌های خودتان)' : ''}.
       </p>
-      {courses.length === 0 ? (
-        <p className="muted">کورسی یافت نشد.</p>
+      {visibleCourses.length === 0 ? (
+        <div className="empty-state">کورسی یافت نشد.</div>
       ) : (
         <div className="grid">
-          {courses.map((c) => (
+          {visibleCourses.map((c) => (
             <article className="card" key={c.id}>
               <h3>
-                <Link to={`/courses/${c.id}`}>{c.title}</Link>
+                <Link to={`/courses/${c.id}`}>{c.title}</Link>{' '}
+                <span className={`badge ${c.is_active ? 'ok' : 'danger'}`}>{c.is_active ? 'فعال' : 'غیرفعال'}</span>
               </h3>
-              <p className="muted">{c.description || 'بدون توضیح'}</p>
+              <p className="muted clamp-2">{c.description || 'بدون توضیح'}</p>
+              <p className="meta-line">استاد: {c.professor?.full_name || c.professor?.username || '—'}</p>
+              <div className="card-actions">
+                <Link className="btn primary small" to={`/courses/${c.id}`}>مشاهده کورس</Link>
+              </div>
             </article>
           ))}
         </div>
       )}
 
-      {!isProfessor && discoverable.length > 0 && (
+      {!isProfessor && visibleDiscoverable.length > 0 && (
         <>
-          <h3>کورس‌های دیگر — درخواست دسترسی</h3>
+          <div className="section-head" style={{ marginTop: '1.5rem' }}>
+            <h2 className="section-title">کورس‌های دیگر — درخواست دسترسی</h2>
+          </div>
           <p className="muted">
             این کورس‌ها را هنوز ندارید؛ با درخواست دسترسی، پس از تایید استاد به
             آن‌ها اضافه می‌شوید.
           </p>
           <div className="grid">
-            {discoverable.map((c) => (
+            {visibleDiscoverable.map((c) => (
               <article className="card" key={c.id}>
                 <h3>{c.title}</h3>
-                <p className="muted">{c.description || 'بدون توضیح'}</p>
-                <p className="muted">استاد: {c.professor?.full_name || c.professor?.username || '—'}</p>
-                <button className="btn" onClick={() => onRequest(c.id)}>
-                  درخواست دسترسی
-                </button>
+                <p className="muted clamp-2">{c.description || 'بدون توضیح'}</p>
+                <p className="meta-line">استاد: {c.professor?.full_name || c.professor?.username || '—'}</p>
+                <div className="card-actions">
+                  <button className="btn primary small" onClick={() => onRequest(c.id)}>
+                    درخواست دسترسی
+                  </button>
+                </div>
               </article>
             ))}
           </div>

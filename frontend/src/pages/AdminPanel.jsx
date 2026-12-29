@@ -84,7 +84,7 @@ export default function AdminPanel() {
 
   return (
     <div>
-      <h2>پنل مدیر سامانه</h2>
+      <div className="page-head"><h1 className="page-title">پنل مدیر سامانه</h1></div>
       <p className="muted">
         مدیریت کاربران، تأیید ثبت‌نام، مدیریت دوره‌ها، نظارت بر منابع کتابخانه و
         مشاهده گزارش فعالیت‌ها (UC-24 تا UC-26، UC-06/UC-07، UC-22/UC-23).
@@ -101,12 +101,12 @@ export default function AdminPanel() {
           >
             {t.label}
             {t.key === 'registrations' && registrations.length > 0 && (
-              <span className="badge">{registrations.length}</span>
+              <span className="badge badge-count">{registrations.length.toLocaleString('fa-IR')}</span>
             )}
             {t.key === 'moderation' &&
               moderation.filter((r) => r.status === 'pending').length > 0 && (
-                <span className="badge">
-                  {moderation.filter((r) => r.status === 'pending').length}
+                <span className="badge badge-count">
+                  {moderation.filter((r) => r.status === 'pending').length.toLocaleString('fa-IR')}
                 </span>
               )}
           </button>
@@ -119,7 +119,7 @@ export default function AdminPanel() {
           {users.length === 0 ? (
             <p className="muted">کاربری ثبت نشده است.</p>
           ) : (
-            <table className="table">
+            <div className="table-wrap"><table className="table">
               <thead>
                 <tr>
                   <th>نام کاربری</th>
@@ -152,7 +152,7 @@ export default function AdminPanel() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </section>
       )}
@@ -168,7 +168,7 @@ export default function AdminPanel() {
           {registrations.length === 0 ? (
             <p className="muted">درخواستی در انتظار بررسی نیست.</p>
           ) : (
-            <table className="table">
+            <div className="table-wrap"><table className="table">
               <thead>
                 <tr>
                   <th>نام کاربری</th>
@@ -200,7 +200,7 @@ export default function AdminPanel() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </section>
       )}
@@ -211,7 +211,7 @@ export default function AdminPanel() {
           {courses.length === 0 ? (
             <p className="muted">دوره‌ای ثبت نشده است.</p>
           ) : (
-            <table className="table">
+            <div className="table-wrap"><table className="table">
               <thead>
                 <tr>
                   <th>عنوان</th>
@@ -242,7 +242,7 @@ export default function AdminPanel() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </section>
       )}
@@ -257,7 +257,7 @@ export default function AdminPanel() {
           {moderation.length === 0 ? (
             <p className="muted">منبعی برای بررسی نیست.</p>
           ) : (
-            <table className="table">
+            <div className="table-wrap"><table className="table">
               <thead>
                 <tr>
                   <th>عنوان</th>
@@ -310,7 +310,7 @@ export default function AdminPanel() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </section>
       )}
@@ -321,7 +321,7 @@ export default function AdminPanel() {
           {logs.length === 0 ? (
             <p className="muted">هنوز فعالیتی ثبت نشده است.</p>
           ) : (
-            <table className="table">
+            <div className="table-wrap"><table className="table">
               <thead>
                 <tr>
                   <th>زمان</th>
@@ -340,7 +340,7 @@ export default function AdminPanel() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </section>
       )}

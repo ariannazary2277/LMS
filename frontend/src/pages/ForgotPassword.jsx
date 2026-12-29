@@ -55,6 +55,7 @@ export default function ForgotPassword() {
 
   return (
     <div className="auth-page">
+      <main className="auth-layout" style={{ gridTemplateColumns: '1fr', maxWidth: '32rem' }}>
       <div className="auth-card">
         <h1>بازیابی رمز عبور</h1>
         {message && <div className="alert success">{message}</div>}
@@ -79,11 +80,11 @@ export default function ForgotPassword() {
             )}
             <form onSubmit={onConfirm}>
               <label>
-                کد بازیابی
+                <span>کد بازیابی</span>
                 <input value={code} onChange={(e) => setCode(e.target.value)} dir="ltr" />
               </label>
               <label>
-                رمز عبور جدید
+                <span>رمز عبور جدید</span>
                 <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" />
               </label>
               <button className="btn primary block" type="submit" disabled={busy}>
@@ -96,6 +97,7 @@ export default function ForgotPassword() {
           <Link to="/login">بازگشت به ورود</Link>
         </div>
       </div>
+      </main>
     </div>
   );
 }

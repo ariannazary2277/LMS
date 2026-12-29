@@ -62,13 +62,13 @@ export default function GradeExam() {
 
   return (
     <div>
-      <h2>تصحیح آزمون</h2>
+      <div className="page-head"><h1 className="page-title">تصحیح آزمون</h1></div>
       {error && <div className="alert error">{error}</div>}
       {message && <div className="alert success">{message}</div>}
       {attempts.length === 0 ? (
-        <p className="muted">هنوز تلاشی برای این آزمون ثبت نشده است.</p>
+        <div className="empty-state">هنوز تلاشی برای این آزمون ثبت نشده است.</div>
       ) : (
-        <table className="table">
+        <div className="table-wrap"><table className="table">
           <thead>
             <tr>
               <th>دانشجو</th>
@@ -91,7 +91,7 @@ export default function GradeExam() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
 
       {selected && (

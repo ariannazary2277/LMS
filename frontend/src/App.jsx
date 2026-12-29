@@ -8,8 +8,11 @@ import Dashboard from './pages/Dashboard.jsx';
 import Courses from './pages/Courses.jsx';
 import CourseDetail from './pages/CourseDetail.jsx';
 import Library from './pages/Library.jsx';
+import Exams from './pages/Exams.jsx';
 import TakeExam from './pages/TakeExam.jsx';
 import GradeExam from './pages/GradeExam.jsx';
+import Requests from './pages/Requests.jsx';
+import Notifications from './pages/Notifications.jsx';
 import AdminPanel from './pages/AdminPanel.jsx';
 import Profile from './pages/Profile.jsx';
 
@@ -47,8 +50,11 @@ export default function App() {
         <Route path="/courses" element={<Courses />} />
         <Route path="/courses/:id" element={<CourseDetail />} />
         <Route path="/library" element={<Library />} />
+        <Route path="/exams" element={<Exams />} />
         <Route path="/exams/:id/take" element={<TakeExam />} />
         <Route path="/exams/:id/grade" element={<GradeExam />} />
+        <Route path="/requests" element={<Requests />} />
+        <Route path="/notifications" element={<Notifications />} />
         <Route path="/profile" element={<Profile />} />
       </Route>
       <Route path="/admin" element={<AdminRoute />} />
