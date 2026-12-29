@@ -1,8 +1,15 @@
-FROM node:20-alpine
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
 WORKDIR /app
-COPY package.json ./
-RUN npm install --omit=dev
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
 COPY . .
-RUN mkdir -p /app/uploads
-EXPOSE 3000
-CMD ["node", "server.js"]
+
+EXPOSE 8000
+
+CMD ["gunicorn", "lms_project.wsgi", "--bind", "0.0.0.0:8000"]

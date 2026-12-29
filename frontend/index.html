@@ -1,43 +1,18 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="fa" dir="rtl">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>سامانه مدیریت آموزش و کتابخانه مجازی</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
-</head>
-<body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <a class="brand" href="#/dashboard">سامانه مدیریت آموزش و کتابخانه مجازی</a>
-      <nav class="nav" id="nav">
-        <a href="#/dashboard" data-route="dashboard">داشبورد</a>
-        <a href="#/courses" data-route="courses">دوره‌ها</a>
-        <a href="#/library" data-route="library">کتابخانه مجازی</a>
-        <a href="#/exams" data-route="exams">آزمون‌ها</a>
-        <a href="#/admin" data-route="admin" id="nav-admin" hidden>مدیریت سامانه</a>
-        <a href="#/profile" data-route="profile">پروفایل</a>
-      </nav>
-      <div class="userbox" id="userbox"></div>
-    </div>
-  </header>
-
-  <div class="demo-banner" id="demo-banner" hidden>
-    حالت نمایشی: پایگاه داده PostgreSQL در دسترس نیست و داده‌ها فقط در حافظه نگه داشته می‌شوند.
-    برای اجرای کامل، بک‌اند را با <code>docker compose up --build</code> اجرا کنید.
-  </div>
-
-  <main class="container" id="view"></main>
-
-  <footer class="footer">
-    سامانه مدیریت آموزش و کتابخانه مجازی دانشگاهی — نسخه ۱٫۰
-  </footer>
-
-  <div class="toast" id="toast" hidden></div>
-  <noscript>برای استفاده از این سامانه باید JavaScript مرورگر فعال باشد.</noscript>
-  <script src="app.js"></script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>سامانه مدیریت آموزش و کتابخانه مجازی</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
 </html>

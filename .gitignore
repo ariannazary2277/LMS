@@ -1,6 +1,19 @@
-node_modules/
-uploads/*
-!uploads/.gitkeep
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
 .env
+db.sqlite3
+media/
 *.log
+
+# Node
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# OS / editors
 .DS_Store
+.idea/
+.vscode/

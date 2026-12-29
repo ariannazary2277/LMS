@@ -1,49 +1,84 @@
-# نگاشت موارد کاربرد (Use Cases) به پیاده‌سازی
+# نگاشت موارد کاربرد به API، صفحه و جدول
 
-مبنای این جدول: `use_case_specifications.tex` (UC-01 تا UC-26) و دیاگرام
-توالی آزمون (`sequence_exam_fa.png`).
+> مرجع: پیشنهاد پروژه، بخش ۵ (موارد کاربرد ۵٫۱ تا ۵٫۳) و مشخصات موارد کاربرد
+> UC-01 تا UC-26.
 
-> **نکته مهم — UC-06 و UC-07:** در مشخصات آمده است که ثبت‌نام استاد و
-> دانشجو در سیاست فعلی آزاد است و نیاز به تأیید مدیر ندارد؛ UC-06/UC-07
-> فقط وقتی کاربرد دارند که سیاست تأیید مدیر فعال باشد. در این پیاده‌سازی
-> پیش‌فرض ثبت‌نام آزاد است (`ADMIN_APPROVAL_REQUIRED=false`). اگر این
-> متغیر محیطی `true` شود، حساب‌های جدید غیرفعال ساخته می‌شوند و مدیر از
-> مسیر `PUT /api/admin/users/:id/status` آن‌ها را فعال (تأیید) یا غیرفعال
-> (رد) می‌کند؛ یعنی همان UC-06/UC-07 با همان معنای مشخصات.
+## نکات مهم درباره محدوده
+
+- **UC-06 / UC-07 (تایید/رد ثبت‌نام توسط مدیر) فقط وقتی اعمال می‌شوند که سیاست
+  تأیید مدیر فعال باشد** (`ADMIN_APPROVAL_REQUIRED=true`)؛ در این حالت ثبت‌نام
+  جدید با وضعیت «در انتظار بررسی» و حساب غیرفعال ثبت می‌شود تا مدیر آن را
+  تأیید یا رد کند (`GET /api/admin/registrations/`، `POST
+  /api/admin/registrations/{id}/approve|reject/`، صفحه `AdminPanel.jsx`).
+  پیش‌فرض: **ثبت‌نام آزاد** است و این دو مورد کاربرد فعال نیستند.
+- **نقش «مدیر سامانه» (admin) به‌عنوان نقش چهارم وجود دارد** (علاوه بر استاد،
+  دانشجو و دانشجوی مهمان): مدیریت کاربران (`/api/admin/users/`)، مدیریت
+  دوره‌ها (`/api/admin/courses/`)، نظارت بر منابع کتابخانه
+  (`/api/library/resources/moderation/` و تأیید/رد/غیرفعال‌سازی با ثبت سابقه
+  نظارت) و مشاهده گزارش فعالیت‌ها (`/api/admin/logs/`)، همه از طریق پنل مدیر
+  در فرانت‌اند (`AdminPanel.jsx`) و API. مدیریت از طریق **Django admin** نیز
+  همچنان در دسترس است.
+- **اعلان‌ها و محدودیت زمانی آزمون قابلیت‌های تکمیلی** هستند (پیشنهاد، بخش ۴)؛
+  در جدول با علامت «(تکمیلی)» مشخص شده‌اند.
+
+## ۱. موارد کاربرد اصلی پیشنهاد (بخش ۵)
 
 | مورد کاربرد | API | صفحه فرانت‌اند | جدول‌ها |
 |---|---|---|---|
-| UC-01 ثبت‌نام | `POST /api/auth/register` | فرم ثبت‌نام در `#/login` | `users` |
-| UC-02 ورود | `POST /api/auth/login` | فرم ورود در `#/login` | `users`, `activity_logs` |
-| UC-03 بازیابی رمز عبور | `POST /api/auth/forgot` ، `POST /api/auth/reset` | «رمز را فراموش کرده‌ام» در `#/login` | `reset_codes`, `users` |
-| UC-04 مدیریت پروفایل | `GET /api/auth/me` ، `PUT /api/auth/profile` | `#/profile` | `users` |
-| UC-05 مشاهده داشبورد | `GET /api/courses` (+ درخواست‌ها و منابع) | `#/dashboard` | `courses`, `course_memberships`, `resources` |
-| UC-06 تأیید درخواست ثبت‌نام | `PUT /api/admin/users/:id/status` (فعال کردن) — فقط وقتی سیاست تأیید فعال است | `#/admin` ← کاربران | `users`, `activity_logs` |
-| UC-07 رد درخواست ثبت‌نام | `PUT /api/admin/users/:id/status` (غیرفعال کردن) — فقط وقتی سیاست تأیید فعال است | `#/admin` ← کاربران | `users`, `activity_logs` |
-| UC-08 ایجاد دوره | `POST /api/courses` | `#/courses` (استاد) | `courses` |
-| UC-09 ویرایش دوره | `PUT /api/courses/:id` | جزئیات دوره (استاد مالک) | `courses` |
-| UC-10 حذف دوره | `DELETE /api/courses/:id` — اگر عضو دارد، غیرفعال می‌شود | جزئیات دوره (استاد مالک) | `courses` |
-| UC-11 درخواست عضویت | `POST /api/courses/:id/join` | `#/course/:id` (دانشجو) | `course_memberships` |
-| UC-12 مشاهده درخواست‌های عضویت | `GET /api/courses/:id/requests` | `#/course/:id` (استاد مالک) | `course_memberships`, `users` |
-| UC-13 تأیید درخواست عضویت | `POST /api/courses/:id/requests/:reqId/approve` | `#/course/:id` (استاد مالک) | `course_memberships` |
-| UC-14 رد درخواست عضویت | `POST /api/courses/:id/requests/:reqId/reject` | `#/course/:id` (استاد مالک) | `course_memberships` |
-| UC-15 مشاهده مطالب دوره | `GET /api/courses/:id/materials` (فقط اعضای تأییدشده) | `#/course/:id` | `course_materials`, `material_attachments` |
-| UC-16 انتشار مطلب آموزشی | `POST /api/courses/:id/materials` (پیش‌نویس/منتشرشده + فایل پیوست) | `#/course/:id` (استاد مالک) | `course_materials`, `material_attachments` |
-| UC-17 مدیریت مطالب آموزشی | `PUT/DELETE /api/courses/:id/materials/:materialId` | `#/course/:id` (استاد مالک) | `course_materials` |
-| UC-18 ارسال منبع | `POST /api/library/resources` (فایل با multer) | `#/library` | `resources`, `resource_files` |
-| UC-19 مشاهده منابع | `GET /api/library/resources` (فقط فعال) | `#/library` | `resources` |
-| UC-20 جست‌وجوی منابع | `GET /api/library/resources?q=&category=` | `#/library` | `resources` |
-| UC-21 دریافت فایل منبع | `GET /api/library/resources/:id/download` | `#/library` | `resources`, `resource_files` |
-| UC-22 نظارت بر منابع | `GET /api/library/moderation` | `#/library` (مدیر) | `resources`, `moderation_history` |
-| UC-23 حذف یا غیرفعال‌سازی منبع | `POST /api/library/resources/:id/approve\|reject\|deactivate\|reactivate` | `#/library` (مدیر) | `resources`, `moderation_history` |
-| UC-24 مدیریت کاربران | `GET /api/admin/users` ، `PUT /api/admin/users/:id/status` | `#/admin` ← کاربران | `users` |
-| UC-25 مدیریت دوره‌ها توسط مدیر | `GET /api/admin/courses` ، `PUT /api/admin/courses/:id/status` | `#/admin` ← دوره‌ها | `courses` |
-| UC-26 مشاهده گزارش فعالیت‌ها | `GET /api/admin/logs?user=&type=&from=&to=` | `#/admin` ← گزارش فعالیت‌ها | `activity_logs` |
-| آزمون — تعریف آزمون و سؤال | `POST /api/exams` | `#/course/:id` (استاد مالک) | `exams`, `exam_questions` |
-| آزمون — فهرست آزمون‌های دوره | `GET /api/exams/course/:courseId` | `#/course/:id` ، `#/exams` | `exams`, `exam_attempts` |
-| آزمون — شروع (بررسی عضویت، زمان، تلاش قبلی) | `POST /api/exams/:id/start` | `#/exam/:id` | `exam_attempts`, `course_memberships` |
-| آزمون — ذخیره پاسخ | `POST /api/exams/:id/answer` | `#/exam/:id` | `exam_answers` |
-| آزمون — تحویل (خودکار با پایان وقت) | `POST /api/exams/:id/submit` | `#/exam/:id` | `exam_attempts` |
-| آزمون — مشاهده نتیجه | `GET /api/exams/:id/result` | `#/result/:id` | `exam_attempts`, `exam_answers` |
-| آزمون — فهرست تلاش‌ها | `GET /api/exams/:id/attempts` | `#/grade/:id` (استاد) | `exam_attempts`, `exam_answers` |
-| آزمون — تصحیح تشریحی و نمره نهایی | `POST /api/exams/attempts/:attemptId/grade` | `#/grade/:id` (استاد) | `exam_answers`, `exam_attempts` |
+| ۵٫۱ ورود به سامانه | `POST /api/auth/login/`، `GET /api/auth/me/`، `POST /api/auth/logout/`، `POST /api/auth/token/refresh/` | `Login.jsx`، `Dashboard.jsx` | `accounts.User` |
+| ۵٫۲ ایجاد کورس و بارگذاری محتوای آموزشی | `POST /api/courses/`، `GET /api/courses/`، `POST /api/courses/{id}/materials/`، `GET /api/courses/{id}/materials/`، `GET /api/courses/{id}/materials/{mid}/download/` | `Courses.jsx`، `CourseDetail.jsx` | `courses.Course`، `courses.CourseMaterial`، `courses.Attachment` |
+| ۵٫۳ دسترسی به کورس و شرکت در آزمون | `GET /api/courses/`، `POST /api/courses/{id}/request-access/`، `POST /api/courses/{id}/requests/{req_id}/approve\|reject/`، `POST /api/courses/{id}/grant/`، `GET /api/courses/{id}/exams/`، `POST /api/exams/{id}/start/`، `POST /api/exams/{id}/answer/`، `POST /api/exams/{id}/submit/`، `GET /api/exams/{id}/result/`، `POST /api/exams/attempts/{aid}/grade/` | `Courses.jsx`، `CourseDetail.jsx`، `TakeExam.jsx`، `GradeExam.jsx` | `courses.CourseMembership`، `exams.Exam`، `exams.Question`، `exams.ExamAttempt`، `exams.Answer` |
+
+## ۲. موارد کاربرد UC-01 تا UC-26
+
+| کد | مورد کاربرد | API | صفحه فرانت‌اند | جدول‌ها |
+|---|---|---|---|---|
+| UC-01 | ثبت‌نام کاربر | `POST /api/auth/register/` | `Register.jsx` | `accounts.User` |
+| UC-02 | ورود به سامانه | `POST /api/auth/login/` | `Login.jsx` | `accounts.User` |
+| UC-03 | بازیابی رمز عبور | `POST /api/auth/password-reset/request/`، `POST /api/auth/password-reset/confirm/` | `ForgotPassword.jsx` | `accounts.ResetCode`، `accounts.User` |
+| UC-04 | مشاهده/ویرایش پروفایل | `GET /api/auth/me/`، `PUT /api/auth/profile/` | `Profile.jsx` | `accounts.User` |
+| UC-05 | خروج از سامانه | `POST /api/auth/logout/` | `Layout.jsx` (دکمه خروج) | — (باطل‌شدن توکن تازه‌سازی) |
+| UC-06 | تایید ثبت‌نام توسط مدیر | فقط با سیاست تأیید مدیر — به بخش ۳ مراجعه شود | `AdminPanel.jsx` | `accounts.User` |
+| UC-07 | رد ثبت‌نام توسط مدیر | فقط با سیاست تأیید مدیر — به بخش ۳ مراجعه شود | `AdminPanel.jsx` | `accounts.User` |
+| UC-08 | داشبورد نقش‌محور | `GET /api/courses/`، `GET /api/notifications/` | `Dashboard.jsx` | `courses.Course`، `core.Notification` |
+| UC-09 | ایجاد کورس | `POST /api/courses/` | `Courses.jsx` | `courses.Course` |
+| UC-10 | مشاهده فهرست کورس‌ها | `GET /api/courses/` | `Courses.jsx`، `Dashboard.jsx` | `courses.Course` |
+| UC-11 | مشاهده جزئیات کورس | `GET /api/courses/{id}/` | `CourseDetail.jsx` | `courses.Course` |
+| UC-12 | ویرایش کورس | `PUT/PATCH /api/courses/{id}/` | `CourseDetail.jsx` (از طریق `updateCourse` در `api.js`) | `courses.Course` |
+| UC-13 | حذف کورس | `DELETE /api/courses/{id}/` | `CourseDetail.jsx` (از طریق `deleteCourse` در `api.js`) | `courses.Course` |
+| UC-14 | درخواست عضویت در کورس | `POST /api/courses/{id}/request-access/` | `Courses.jsx` | `courses.CourseMembership` |
+| UC-15 | تایید درخواست عضویت | `POST /api/courses/{id}/requests/{req_id}/approve/` | `CourseDetail.jsx` | `courses.CourseMembership` |
+| UC-16 | رد درخواست عضویت | `POST /api/courses/{id}/requests/{req_id}/reject/` | `CourseDetail.jsx` | `courses.CourseMembership` |
+| UC-17 | اعطای مستقیم دسترسی (دانشجوی مهمان) | `POST /api/courses/{id}/grant/` | `CourseDetail.jsx` | `courses.CourseMembership` |
+| UC-18 | بارگذاری محتوای کورس | `POST /api/courses/{id}/materials/` | `CourseDetail.jsx` | `courses.CourseMaterial`، `courses.Attachment` |
+| UC-19 | مشاهده/دانلود محتوای کورس | `GET /api/courses/{id}/materials/`، `GET /api/courses/{id}/materials/{mid}/download/` | `CourseDetail.jsx` | `courses.CourseMaterial`، `courses.Attachment` |
+| UC-20 | ثبت منبع در کتابخانه (استاد) | `POST /api/library/resources/` | `Library.jsx` | `library.Resource`، `library.ResourceFile` |
+| UC-21 | جست‌وجوی منابع کتابخانه | `GET /api/library/resources/?search=&category=&author=` | `Library.jsx` | `library.Resource` |
+| UC-22 | مشاهده جزئیات و دانلود منبع | `GET /api/library/resources/{id}/`، `GET /api/library/resources/{id}/download/` | `Library.jsx` | `library.Resource`، `library.ResourceFile` |
+| UC-23 | ایجاد آزمون در کورس | `POST /api/courses/{id}/exams/`، `GET /api/courses/{id}/exams/` | `CourseDetail.jsx` | `exams.Exam`، `exams.Question` |
+| UC-24 | شرکت در آزمون و ثبت پاسخ | `POST /api/exams/{id}/start/`، `POST /api/exams/{id}/answer/`، `POST /api/exams/{id}/submit/`، `GET /api/exams/{id}/result/` | `TakeExam.jsx` | `exams.ExamAttempt`، `exams.Answer` |
+| UC-25 | تصحیح آزمون و ثبت نمره | `GET /api/exams/{id}/attempts/`، `POST /api/exams/attempts/{aid}/grade/` | `GradeExam.jsx` | `exams.ExamAttempt`، `exams.Answer` |
+| UC-26 | اعلان‌ها (تکمیلی) | `GET /api/notifications/`، `POST /api/notifications/{id}/read/` | `NotificationBell.jsx`، `Dashboard.jsx` | `core.Notification` |
+
+## ۳. مدیریت سامانه — نقش مدیر سامانه (بر اساس شماره‌گذاری UC در مشخصات موارد کاربرد)
+
+| کد (مشخصات) | مورد کاربرد | API | صفحه فرانت‌اند | جدول‌ها |
+|---|---|---|---|---|
+| UC-06 | تایید درخواست ثبت‌نام (فقط با سیاست تأیید مدیر) | `GET /api/admin/registrations/`، `POST /api/admin/registrations/{id}/approve/` | `AdminPanel.jsx` (زبانه تأیید ثبت‌نام) | `accounts.User` (`approval_status`) |
+| UC-07 | رد درخواست ثبت‌نام (فقط با سیاست تأیید مدیر) | `POST /api/admin/registrations/{id}/reject/` | `AdminPanel.jsx` | `accounts.User` (`approval_status`) |
+| UC-22 | نظارت بر منابع کتابخانه | `GET /api/library/resources/moderation/?status=` | `AdminPanel.jsx` (زبانه نظارت بر منابع) | `library.Resource`، `library.ModerationHistory` |
+| UC-23 | حذف یا غیرفعال‌سازی منبع | `POST /api/library/resources/{id}/reject/`، `POST /api/library/resources/{id}/deactivate/`، `POST /api/library/resources/{id}/reactivate/`، `POST /api/library/resources/{id}/approve/` | `AdminPanel.jsx` | `library.Resource`، `library.ModerationHistory` |
+| UC-24 | مدیریت کاربران | `GET /api/admin/users/`، `POST /api/admin/users/{id}/set-active/` | `AdminPanel.jsx` (زبانه کاربران) | `accounts.User` |
+| UC-25 | مدیریت دوره‌ها توسط مدیر | `GET /api/admin/courses/`، `POST /api/admin/courses/{id}/set-active/` | `AdminPanel.jsx` (زبانه دوره‌ها) | `courses.Course` |
+| UC-26 | مشاهده گزارش فعالیت‌ها | `GET /api/admin/logs/?user=&action=&from=&to=` | `AdminPanel.jsx` (زبانه گزارش فعالیت‌ها) | `core.ActivityLog` |
+
+> همه این موارد علاوه بر API و پنل مدیر، در **Django admin** نیز قابل انجام‌اند.
+> ثبت‌نام به‌عنوان مدیر از طریق فرم ثبت‌نام ممکن نیست؛ حساب مدیر فقط با
+> `python manage.py seed_demo` (کاربر `admin`) یا از طریق Django admin ساخته می‌شود.
+
+## ۴. قابلیت‌های تکمیلی
+
+| قابلیت | API | صفحه |
+|---|---|---|
+| محدودیت زمانی آزمون (تکمیلی) | فیلد `time_limit_minutes` در `Exam`؛ شمارش معکوس و ثبت خودکار در `TakeExam.jsx` | `TakeExam.jsx`، `CourseDetail.jsx` (فرم ایجاد آزمون) |
+| اعلان‌ها (تکمیلی) | `GET /api/notifications/`، `POST /api/notifications/{id}/read/` | `NotificationBell.jsx` |
