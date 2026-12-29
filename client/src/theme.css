@@ -1,0 +1,56 @@
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap');
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px; --text-xs--line-height: 18px;
+  --text-sm: 14px; --text-sm--line-height: 22px;
+  --text-base: 16px; --text-base--line-height: 26px;
+  --text-lg: 18px; --text-lg--line-height: 28px;
+  --text-xl: 20px; --text-xl--line-height: 30px;
+  --text-2xl: 24px; --text-2xl--line-height: 34px;
+  --text-3xl: 30px; --text-3xl--line-height: 40px;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #eef2f6;
+  --surface: #ffffff;
+  --surface2: #f6f8fa;
+  --text: #16283a;
+  --dim: #64748b;
+  --border: #dbe4ec;
+  --accent: #16324f;
+  --accent2: #0f766e;
+  --warn: #b45309;
+  --danger: #b91c1c;
+  --on-accent: #ffffff;
+  --radius: 14px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface2);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1520;
+    --surface: #12202f;
+    --surface2: #0f1c2a;
+    --text: #e8eef4;
+    --dim: #94a8bb;
+    --border: #22374c;
+    --accent: #7fb3d9;
+    --accent2: #2dd4bf;
+    --warn: #fbbf24;
+    --danger: #f87171;
+    --on-accent: #0b1520;
+  }
+}
+
+body { font-family: "Vazirmatn", Tahoma, system-ui, sans-serif; }
+input, select, textarea, button { font-family: inherit; }
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.5rem; }
+}

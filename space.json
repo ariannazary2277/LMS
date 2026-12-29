@@ -1,0 +1,8 @@
+{
+  "description": "A university learning management system in Persian with registration and login, courses, a virtual library, exams, moderation and an admin panel.",
+  "entry": "client/dist/index.html",
+  "name": "LMS — سامانه آموزش و کتابخانه مجازی",
+  "platformVersion": 33,
+  "runtime": "typescript",
+  "slug": "lms-smnh-amwzsh-w-khtbkhnh-mjzy"
+}
