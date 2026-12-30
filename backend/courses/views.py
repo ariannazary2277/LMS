@@ -89,6 +89,10 @@ class CourseViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="request-access")
     def request_access(self, request, pk=None):
         course = _get_course_or_404(pk)
+        if not course.is_active:
+            # UC-11 (tex): the course must be accessible to request access;
+            # a deactivated course is no longer open for new requests.
+            return Response({"detail": "This course is not active."}, status=status.HTTP_400_BAD_REQUEST)
         if course.professor_id == request.user.id:
             return Response({"detail": "You are the professor of this course."}, status=status.HTTP_400_BAD_REQUEST)
         membership, created = CourseMembership.objects.get_or_create(
@@ -154,6 +158,10 @@ class MembershipViewSet(viewsets.ViewSet):
 
     def approve(self, request, course_pk=None, pk=None):
         membership = self._get_membership(course_pk, pk)
+        if membership.status != CourseMembership.Status.PENDING:
+            # UC-13 (tex): only a pending request may be decided; a second
+            # decision is rejected, like the admin registration decisions.
+            return Response({"detail": "This request has already been decided."}, status=status.HTTP_400_BAD_REQUEST)
         membership.status = CourseMembership.Status.APPROVED
         membership.decided_at = timezone.now()
         membership.save(update_fields=["status", "decided_at"])
@@ -164,6 +172,8 @@ class MembershipViewSet(viewsets.ViewSet):
 
     def reject(self, request, course_pk=None, pk=None):
         membership = self._get_membership(course_pk, pk)
+        if membership.status != CourseMembership.Status.PENDING:
+            return Response({"detail": "This request has already been decided."}, status=status.HTTP_400_BAD_REQUEST)
         membership.status = CourseMembership.Status.REJECTED
         membership.reason = request.data.get("reason", "")
         membership.decided_at = timezone.now()
