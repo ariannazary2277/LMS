@@ -62,3 +62,10 @@ class CourseMaterialSerializer(serializers.ModelSerializer):
         if uploaded is not None:
             Attachment.objects.create(material=material, file=uploaded)
         return material
+
+    def update(self, instance, validated_data):
+        uploaded = validated_data.pop("file", None)
+        material = super().update(instance, validated_data)
+        if uploaded is not None:
+            Attachment.objects.create(material=material, file=uploaded)
+        return material

@@ -4,8 +4,18 @@ import { useAuth } from '../auth.jsx';
 import {
   getCourse, listMaterials, createMaterial, downloadMaterial,
   listRequests, approveRequest, rejectRequest, grantAccess,
-  listExams, createExam, extractError,
+  listExams, createExam, updateExam, extractError,
 } from '../api.js';
+
+function newQuestion() {
+  return { text: '', qtype: 'mcq', options: ['', ''], correct_option: 0, points: 1 };
+}
+
+function toApiDateTime(value) {
+  if (!value) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
 
 export default function CourseDetail() {
   const { id } = useParams();
@@ -29,7 +39,10 @@ export default function CourseDetail() {
   const [examTitle, setExamTitle] = useState('');
   const [examDesc, setExamDesc] = useState('');
   const [examTimeLimit, setExamTimeLimit] = useState('');
-  const [examQuestions, setExamQuestions] = useState('');
+  const [examPublished, setExamPublished] = useState(false);
+  const [examAvailableFrom, setExamAvailableFrom] = useState('');
+  const [examAvailableTo, setExamAvailableTo] = useState('');
+  const [examQuestions, setExamQuestions] = useState([newQuestion()]);
 
   function load() {
     setLoading(true);
@@ -119,6 +132,20 @@ export default function CourseDetail() {
     }
   }
 
+  function updateQuestion(i, patch) {
+    setExamQuestions((qs) => qs.map((q, idx) => (idx === i ? { ...q, ...patch } : q)));
+  }
+
+  function updateOption(qi, oi, value) {
+    setExamQuestions((qs) =>
+      qs.map((q, idx) =>
+        idx === qi
+          ? { ...q, options: q.options.map((o, j) => (j === oi ? value : o)) }
+          : q,
+      ),
+    );
+  }
+
   async function onCreateExam(e) {
     e.preventDefault();
     setError('');
@@ -127,26 +154,72 @@ export default function CourseDetail() {
       setError('عنوان آزمون الزامی است.');
       return;
     }
-    let questions = [];
-    try {
-      questions = examQuestions.trim() ? JSON.parse(examQuestions) : [];
-    } catch {
-      setError('فرمت JSON پرسش‌ها نامعتبر است.');
-      return;
+    // Validate the questions before sending them to the server.
+    for (let i = 0; i < examQuestions.length; i += 1) {
+      const q = examQuestions[i];
+      if (!q.text.trim()) {
+        setError(`متن پرسش ${i + 1} خالی است.`);
+        return;
+      }
+      if (q.qtype === 'mcq') {
+        const options = q.options.map((o) => o.trim()).filter(Boolean);
+        if (options.length < 2) {
+          setError(`پرسش ${i + 1} باید دست‌کم دو گزینه داشته باشد.`);
+          return;
+        }
+        if (q.correct_option < 0 || q.correct_option >= options.length) {
+          setError(`گزینه صحیح پرسش ${i + 1} معتبر نیست.`);
+          return;
+        }
+      }
     }
+    const questions = examQuestions.map((q) =>
+      q.qtype === 'mcq'
+        ? {
+            text: q.text.trim(),
+            qtype: 'mcq',
+            options: q.options.map((o) => o.trim()).filter(Boolean),
+            correct_option: q.correct_option,
+            points: Number(q.points) || 1,
+          }
+        : {
+            text: q.text.trim(),
+            qtype: 'descriptive',
+            points: Number(q.points) || 1,
+          },
+    );
     const payload = {
       title: examTitle.trim(),
       description: examDesc,
+      is_published: examPublished,
       questions,
     };
     if (examTimeLimit) payload.time_limit_minutes = Number(examTimeLimit);
+    const from = toApiDateTime(examAvailableFrom);
+    const to = toApiDateTime(examAvailableTo);
+    if (from) payload.available_from = from;
+    if (to) payload.available_to = to;
     try {
       await createExam(id, payload);
       setExamTitle('');
       setExamDesc('');
       setExamTimeLimit('');
-      setExamQuestions('');
+      setExamPublished(false);
+      setExamAvailableFrom('');
+      setExamAvailableTo('');
+      setExamQuestions([newQuestion()]);
       setMessage('آزمون ایجاد شد.');
+      load();
+    } catch (err) {
+      setError(extractError(err));
+    }
+  }
+
+  async function onTogglePublish(exam) {
+    setError('');
+    try {
+      await updateExam(exam.id, { is_published: !exam.is_published });
+      setMessage(exam.is_published ? 'آزمون از انتشار خارج شد.' : 'آزمون منتشر شد.');
       load();
     } catch (err) {
       setError(extractError(err));
@@ -158,13 +231,13 @@ export default function CourseDetail() {
 
   return (
     <div>
-      <h2>{course.title}</h2>
+      <div className="page-head"><h1 className="page-title">{course.title}</h1></div>
       <p className="muted">{course.description || 'بدون توضیح'}</p>
       {error && <div className="alert error">{error}</div>}
       {message && <div className="alert success">{message}</div>}
 
-      <section className="card">
-        <h3>محتوای آموزشی</h3>
+      <section className="form-card">
+        <h3 className="section-title">محتوای آموزشی</h3>
         {materials.length === 0 ? (
           <p className="muted">هنوز محتوایی ثبت نشده است.</p>
         ) : (
@@ -176,8 +249,16 @@ export default function CourseDetail() {
                   {m.status === 'published' ? 'منتشرشده' : 'پیش‌نویس'}
                 </span>
                 {m.text && <p className="muted">{m.text}</p>}
-                {m.file && (
-                  <button className="btn small" onClick={() => onDownload(m.id, m.title)}>
+                {m.attachments && m.attachments.length > 0 && (
+                  <button
+                    className="btn small"
+                    onClick={() =>
+                      onDownload(
+                        m.id,
+                        m.attachments[0].original_name || m.title,
+                      )
+                    }
+                  >
                     دانلود فایل
                   </button>
                 )}
@@ -215,7 +296,7 @@ export default function CourseDetail() {
       {isProfessor && (
         <>
           <section className="card">
-            <h3>درخواست‌های عضویت</h3>
+            <h3 className="section-title">درخواست‌های عضویت</h3>
             {requests.length === 0 ? (
               <p className="muted">درخواست در انتظاری وجود ندارد.</p>
             ) : (
@@ -240,8 +321,8 @@ export default function CourseDetail() {
           </section>
 
           <section className="card">
-            <h3>ایجاد آزمون</h3>
-            <form onSubmit={onCreateExam}>
+            <h3 className="section-title">ایجاد آزمون</h3>
+            <form onSubmit={onCreateExam} className="form-grid" style={{gridTemplateColumns:"1fr"}}>
               <label>
                 عنوان آزمون
                 <input value={examTitle} onChange={(e) => setExamTitle(e.target.value)} />
@@ -261,15 +342,123 @@ export default function CourseDetail() {
                 />
               </label>
               <label>
-                پرسش‌ها (JSON) — هر پرسش: text، نوع qtype با مقدار mcq یا descriptive، گزینه‌ها و شماره گزینه صحیح (correct_option، از صفر)
-                <textarea
-                  value={examQuestions}
-                  onChange={(e) => setExamQuestions(e.target.value)}
-                  rows={5}
+                انتشار فوری
+                <select
+                  value={examPublished ? 'yes' : 'no'}
+                  onChange={(e) => setExamPublished(e.target.value === 'yes')}
+                >
+                  <option value="no">خیر — اول پیش‌نویس بماند</option>
+                  <option value="yes">بله — بلافاصله منتشر شود</option>
+                </select>
+              </label>
+              <label>
+                بازه شرکت در آزمون (از) — اختیاری
+                <input
+                  type="datetime-local"
+                  value={examAvailableFrom}
+                  onChange={(e) => setExamAvailableFrom(e.target.value)}
                   dir="ltr"
-                  placeholder='[{"text": "…", "qtype": "mcq", "options": ["الف", "ب"], "correct_option": 0, "points": 1}, {"text": "…", "qtype": "descriptive", "points": 5}]'
                 />
               </label>
+              <label>
+                بازه شرکت در آزمون (تا) — اختیاری
+                <input
+                  type="datetime-local"
+                  value={examAvailableTo}
+                  onChange={(e) => setExamAvailableTo(e.target.value)}
+                  dir="ltr"
+                />
+              </label>
+
+              <h4>پرسش‌ها</h4>
+              {examQuestions.map((q, qi) => (
+                <div className="form-card" key={qi}>
+                  <label>
+                    پرسش {qi + 1}
+                    <input
+                      value={q.text}
+                      onChange={(e) => updateQuestion(qi, { text: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    نوع پرسش
+                    <select
+                      value={q.qtype}
+                      onChange={(e) => updateQuestion(qi, { qtype: e.target.value })}
+                    >
+                      <option value="mcq">چهارگزینه‌ای</option>
+                      <option value="descriptive">تشریحی</option>
+                    </select>
+                  </label>
+                  {q.qtype === 'mcq' && (
+                    <>
+                      {q.options.map((opt, oi) => (
+                        <label key={oi}>
+                          گزینه {oi + 1}
+                          <input
+                            value={opt}
+                            onChange={(e) => updateOption(qi, oi, e.target.value)}
+                          />
+                        </label>
+                      ))}
+                      <button
+                        type="button"
+                        className="btn small"
+                        onClick={() =>
+                          updateQuestion(qi, { options: [...q.options, ''] })
+                        }
+                      >
+                        افزودن گزینه
+                      </button>{' '}
+                      <label>
+                        گزینه صحیح
+                        <select
+                          value={q.correct_option}
+                          onChange={(e) =>
+                            updateQuestion(qi, { correct_option: Number(e.target.value) })
+                          }
+                        >
+                          {q.options.map((_, oi) => (
+                            <option key={oi} value={oi}>
+                              گزینه {oi + 1}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </>
+                  )}
+                  <label>
+                    نمره
+                    <input
+                      type="number"
+                      min="1"
+                      dir="ltr"
+                      value={q.points}
+                      onChange={(e) =>
+                        updateQuestion(qi, { points: Number(e.target.value) || 1 })
+                      }
+                    />
+                  </label>
+                  {examQuestions.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn small danger"
+                      onClick={() =>
+                        setExamQuestions((qs) => qs.filter((_, i) => i !== qi))
+                      }
+                    >
+                      حذف این پرسش
+                    </button>
+                  )}
+                </div>
+              ))}
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setExamQuestions((qs) => [...qs, newQuestion()])}
+              >
+                افزودن پرسش
+              </button>{' '}
               <button className="btn primary" type="submit">ایجاد آزمون</button>
             </form>
           </section>
@@ -277,7 +466,7 @@ export default function CourseDetail() {
       )}
 
       <section className="card">
-        <h3>آزمون‌های کورس</h3>
+        <h3 className="section-title">آزمون‌های کورس</h3>
         {exams.length === 0 ? (
           <p className="muted">آزمونی برای این کورس منتشر نشده است.</p>
         ) : (
@@ -286,10 +475,30 @@ export default function CourseDetail() {
               <li key={ex.id}>
                 <strong>{ex.title}</strong>
                 {ex.time_limit_minutes ? ` — ${ex.time_limit_minutes} دقیقه` : ''}
+                {ex.available_from || ex.available_to ? (
+                  <>
+                    {' — '}
+                    {ex.available_from
+                      ? `از ${new Date(ex.available_from).toLocaleString('fa-IR')}`
+                      : ''}
+                    {ex.available_to
+                      ? ` تا ${new Date(ex.available_to).toLocaleString('fa-IR')}`
+                      : ''}
+                  </>
+                ) : null}
                 {' '}
+                <span className={`badge ${ex.is_published ? 'ok' : 'draft'}`}>
+                  {ex.is_published ? 'منتشرشده' : 'پیش‌نویس'}
+                </span>{' '}
                 <Link className="btn small" to={`/exams/${ex.id}/take`}>شرکت در آزمون</Link>
                 {isProfessor && (
-                  <Link className="btn small" to={`/exams/${ex.id}/grade`}>تصحیح</Link>
+                  <>
+                    {' '}
+                    <button className="btn small" onClick={() => onTogglePublish(ex)}>
+                      {ex.is_published ? 'لغو انتشار' : 'انتشار'}
+                    </button>{' '}
+                    <Link className="btn small" to={`/exams/${ex.id}/grade`}>تصحیح</Link>
+                  </>
                 )}
               </li>
             ))}

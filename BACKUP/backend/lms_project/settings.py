@@ -156,6 +156,10 @@ REST_FRAMEWORK = {
     ),
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
+    # Scoped throttling for the anonymous auth endpoints (login, register,
+    # password reset) so passwords cannot be brute-forced unchecked.
+    # Views opt in with throttle_scope = "auth".
+    "DEFAULT_THROTTLE_RATES": {"auth": "60/min"},
 }
 
 from datetime import timedelta  # noqa: E402
@@ -174,6 +178,18 @@ CORS_ALLOWED_ORIGINS = [
     if o.strip()
 ]
 CORS_ALLOW_CREDENTIALS = True
+
+# Production hardening: only active when DEBUG is off (the Docker Compose
+# default is DEBUG=True for local development).
+if not DEBUG:
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_BROWSER_XSS_FILTER = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+    X_FRAME_OPTIONS = "DENY"
 
 # Email: only used for password reset in production. When not configured,
 # PasswordResetRequestView returns a demo_code (see accounts/views.py).

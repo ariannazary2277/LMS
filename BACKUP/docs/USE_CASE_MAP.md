@@ -42,7 +42,7 @@
 | UC-07 | رد ثبت‌نام توسط مدیر | فقط با سیاست تأیید مدیر — به بخش ۳ مراجعه شود | `AdminPanel.jsx` | `accounts.User` |
 | UC-08 | داشبورد نقش‌محور | `GET /api/courses/`، `GET /api/notifications/` | `Dashboard.jsx` | `courses.Course`، `core.Notification` |
 | UC-09 | ایجاد کورس | `POST /api/courses/` | `Courses.jsx` | `courses.Course` |
-| UC-10 | مشاهده فهرست کورس‌ها | `GET /api/courses/` | `Courses.jsx`، `Dashboard.jsx` | `courses.Course` |
+| UC-10 | مشاهده فهرست کورس‌ها | `GET /api/courses/`، `GET /api/courses/discoverable/` (کورس‌هایی که هنوز عضو آن‌ها نیست — تا بتوان درخواست عضویت داد) | `Courses.jsx`، `Dashboard.jsx` | `courses.Course` |
 | UC-11 | مشاهده جزئیات کورس | `GET /api/courses/{id}/` | `CourseDetail.jsx` | `courses.Course` |
 | UC-12 | ویرایش کورس | `PUT/PATCH /api/courses/{id}/` | `CourseDetail.jsx` (از طریق `updateCourse` در `api.js`) | `courses.Course` |
 | UC-13 | حذف کورس | `DELETE /api/courses/{id}/` | `CourseDetail.jsx` (از طریق `deleteCourse` در `api.js`) | `courses.Course` |
@@ -81,4 +81,5 @@
 | قابلیت | API | صفحه |
 |---|---|---|
 | محدودیت زمانی آزمون (تکمیلی) | فیلد `time_limit_minutes` در `Exam`؛ شمارش معکوس و ثبت خودکار در `TakeExam.jsx` | `TakeExam.jsx`، `CourseDetail.jsx` (فرم ایجاد آزمون) |
+| بازه شرکت در آزمون | فیلدهای `available_from` و `available_to` در `Exam`؛ دانشجو فقط در این بازه می‌تواند آزمون را شروع کند و پس از پایان مهلت زمانی، تلاش به‌صورت خودکار ثبت می‌شود | `TakeExam.jsx`، `CourseDetail.jsx` (فرم ایجاد آزمون) |
 | اعلان‌ها (تکمیلی) | `GET /api/notifications/`، `POST /api/notifications/{id}/read/` | `NotificationBell.jsx` |

@@ -69,3 +69,42 @@ class PermissionHelperTests(TestCase):
         perm = IsCourseMemberOrProfessor()
         self.assertTrue(perm.has_object_permission(_FakeRequest(self.student), None, self.course))
         self.assertFalse(perm.has_object_permission(_FakeRequest(self.guest), None, self.course))
+
+
+# ---------------------------------------------------------------------------
+# New coverage (2026-12-30): admin oversight + guest access helpers.
+# ---------------------------------------------------------------------------
+
+class AdminAndGuestPermissionTests(TestCase):
+    """user_can_access_course: admin oversight, guest only via grant."""
+
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username="admin", password="123456", role="admin", is_staff=True)
+        self.professor = User.objects.create_user(
+            username="ostad", password="123456", role="professor")
+        self.student = User.objects.create_user(
+            username="daneshjoo", password="123456", role="student")
+        self.guest = User.objects.create_user(
+            username="mehman", password="123456", role="guest")
+        self.course = Course.objects.create(
+            title="Networks", professor=self.professor)
+
+    def test_admin_can_access_any_course(self):
+        self.assertTrue(user_can_access_course(self.admin, self.course))
+
+    def test_guest_without_grant_cannot_access_but_grant_opens_it(self):
+        self.assertFalse(user_can_access_course(self.guest, self.course))
+        CourseMembership.objects.create(
+            user=self.guest, course=self.course, status="approved",
+            granted_directly=True)
+        self.assertTrue(user_can_access_course(self.guest, self.course))
+
+    def test_rejected_membership_does_not_grant_access(self):
+        CourseMembership.objects.create(
+            user=self.student, course=self.course, status="rejected")
+        self.assertFalse(user_can_access_course(self.student, self.course))
+
+    def test_unauthenticated_user_cannot_access(self):
+        from django.contrib.auth.models import AnonymousUser
+        self.assertFalse(user_can_access_course(AnonymousUser(), self.course))

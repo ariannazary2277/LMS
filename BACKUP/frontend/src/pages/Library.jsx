@@ -4,6 +4,22 @@ import {
   listResources, getResource, downloadResource, createResource, extractError,
 } from '../api.js';
 
+const CATEGORY_LABEL = {
+  book: 'کتاب',
+  article: 'مقاله',
+  notes: 'جزوه',
+  video: 'ویدیو',
+  other: 'سایر',
+};
+
+function SearchIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" />
+    </svg>
+  );
+}
+
 export default function Library() {
   const { user } = useAuth();
   const isProfessor = user?.role === 'professor';
@@ -18,7 +34,7 @@ export default function Library() {
 
   const [title, setTitle] = useState('');
   const [resAuthor, setResAuthor] = useState('');
-  const [resCategory, setResCategory] = useState('');
+  const [resCategory, setResCategory] = useState('other');
   const [resDesc, setResDesc] = useState('');
   const [resFile, setResFile] = useState(null);
 
@@ -82,7 +98,7 @@ export default function Library() {
       await createResource(fd);
       setTitle('');
       setResAuthor('');
-      setResCategory('');
+      setResCategory('other');
       setResDesc('');
       setResFile(null);
       setMessage('منبع در کتابخانه ثبت شد.');
@@ -94,53 +110,69 @@ export default function Library() {
 
   return (
     <div>
-      <h2>کتابخانه مجازی</h2>
+      <div className="page-head"><h1 className="page-title">کتابخانه مجازی</h1></div>
       {error && <div className="alert error">{error}</div>}
       {message && <div className="alert success">{message}</div>}
 
-      <form className="card search-form" onSubmit={onSearch}>
-        <input
-          placeholder="جست‌وجو در عنوان یا نویسنده…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <input
-          placeholder="دسته‌بندی"
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-        />
+      <form className="form-card search-form" onSubmit={onSearch}>
+        <div className="search-wrap">
+          <span className="search-icon"><SearchIcon /></span>
+          <input
+            className="search-input"
+            placeholder="جست‌وجو در عنوان یا نویسنده…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <select value={category} onChange={(e) => setCategory(e.target.value)} style={{ maxWidth: '11rem' }}>
+          <option value="">همه دسته‌ها</option>
+          {Object.entries(CATEGORY_LABEL).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
         <input
           placeholder="نویسنده"
           value={author}
           onChange={(e) => setAuthor(e.target.value)}
+          style={{ maxWidth: '11rem' }}
         />
         <button className="btn primary" type="submit">جست‌وجو</button>
       </form>
 
       {isProfessor && (
-        <section className="card">
+        <section className="form-card">
           <h3>افزودن منبع به کتابخانه</h3>
           <p className="muted">منابع کتابخانه فقط توسط استاد ثبت می‌شوند؛ دانشجو امکان بارگذاری در کتابخانه ندارد.</p>
           <form onSubmit={onUpload}>
+            <div className="form-grid">
+              <label>
+                <span>عنوان</span>
+                <input value={title} onChange={(e) => setTitle(e.target.value)} />
+              </label>
+              <label>
+                <span>نویسنده</span>
+                <input value={resAuthor} onChange={(e) => setResAuthor(e.target.value)} />
+              </label>
+              <label>
+                <span>دسته‌بندی</span>
+                <select value={resCategory} onChange={(e) => setResCategory(e.target.value)}>
+                  {Object.entries(CATEGORY_LABEL).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>فایل</span>
+                <input type="file" onChange={(e) => setResFile(e.target.files?.[0] || null)} />
+              </label>
+            </div>
             <label>
-              عنوان
-              <input value={title} onChange={(e) => setTitle(e.target.value)} />
-            </label>
-            <label>
-              نویسنده
-              <input value={resAuthor} onChange={(e) => setResAuthor(e.target.value)} />
-            </label>
-            <label>
-              دسته‌بندی
-              <input value={resCategory} onChange={(e) => setResCategory(e.target.value)} />
-            </label>
-            <label>
-              توضیحات
+              <span>توضیحات</span>
               <textarea value={resDesc} onChange={(e) => setResDesc(e.target.value)} rows={2} />
-            </label>
-            <label>
-              فایل
-              <input type="file" onChange={(e) => setResFile(e.target.files?.[0] || null)} />
             </label>
             <button className="btn primary" type="submit">ثبت منبع</button>
           </form>
@@ -150,18 +182,24 @@ export default function Library() {
       {loading ? (
         <div className="loading">در حال بارگذاری…</div>
       ) : resources.length === 0 ? (
-        <p className="muted">منبعی یافت نشد.</p>
+        <div className="empty-state">منبعی یافت نشد.</div>
       ) : (
         <div className="grid">
           {resources.map((r) => (
             <article className="card" key={r.id}>
-              <h3>{r.title}</h3>
-              <p className="muted">
-                {r.author || 'نویسنده نامشخص'}
-                {r.category ? ` — ${r.category}` : ''}
-              </p>
-              <button className="btn small" onClick={() => onSelect(r.id)}>مشاهده جزئیات</button>
-              <button className="btn small" onClick={() => onDownload(r.id, r.title)}>دانلود</button>
+              <h3>
+                {r.title}{' '}
+                {r.category && <span className="badge">{CATEGORY_LABEL[r.category] || r.category}</span>}
+                {r.status && <span className={`badge ${r.status === 'active' ? 'ok' : r.status === 'pending' ? 'warn' : ''}`}>{r.status === 'active' ? 'فعال' : r.status === 'pending' ? 'در انتظار بررسی' : r.status}</span>}
+              </h3>
+              <p className="muted clamp-2">{r.description || 'بدون توضیح'}</p>
+              <p className="meta-line">{r.author || 'نویسنده نامشخص'}</p>
+              <div className="card-actions">
+                <button className="btn small" onClick={() => onSelect(r.id)}>مشاهده جزئیات</button>
+                {r.files && r.files.length > 0 && (
+                  <button className="btn primary small" onClick={() => onDownload(r.id, r.title)}>دانلود</button>
+                )}
+              </div>
             </article>
           ))}
         </div>
@@ -171,12 +209,16 @@ export default function Library() {
         <section className="card">
           <h3>{selected.title}</h3>
           <p>نویسنده: {selected.author || '—'}</p>
-          <p>دسته‌بندی: {selected.category || '—'}</p>
+          <p>دسته‌بندی: {CATEGORY_LABEL[selected.category] || selected.category || '—'}</p>
           <p className="muted">{selected.description || ''}</p>
-          <button className="btn primary" onClick={() => onDownload(selected.id, selected.title)}>
-            دانلود منبع
-          </button>
-          <button className="btn" onClick={() => setSelected(null)}>بستن</button>
+          <div className="card-actions">
+            {selected.files && selected.files.length > 0 && (
+              <button className="btn primary" onClick={() => onDownload(selected.id, selected.title)}>
+                دانلود منبع
+              </button>
+            )}
+            <button className="btn" onClick={() => setSelected(null)}>بستن</button>
+          </div>
         </section>
       )}
     </div>

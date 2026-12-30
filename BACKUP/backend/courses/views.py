@@ -60,6 +60,24 @@ class CourseViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Only professors may create courses.")
         serializer.save(professor=self.request.user)
 
+    @action(detail=False, methods=["get"], url_path="discoverable")
+    def discoverable(self, request):
+        """GET /api/courses/discoverable/ — active courses the user has
+        no approved membership in (UC-10/UC-14): students and guests need
+        to see a course before they can request access to it."""
+        user = request.user
+        qs = (
+            Course.objects.filter(is_active=True)
+            .exclude(memberships__user=user, memberships__status="approved")
+            .exclude(professor=user)
+            .select_related("professor")
+            .distinct()
+        )
+        page = self.paginate_queryset(qs)
+        if page is not None:
+            return self.get_paginated_response(CourseSerializer(page, many=True).data)
+        return Response(CourseSerializer(qs, many=True).data)
+
     def destroy(self, request, *args, **kwargs):
         # DELETE deactivates instead of hard-deleting.
         course = self.get_object()
@@ -71,6 +89,10 @@ class CourseViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="request-access")
     def request_access(self, request, pk=None):
         course = _get_course_or_404(pk)
+        if not course.is_active:
+            # UC-11 (tex): the course must be accessible to request access;
+            # a deactivated course is no longer open for new requests.
+            return Response({"detail": "This course is not active."}, status=status.HTTP_400_BAD_REQUEST)
         if course.professor_id == request.user.id:
             return Response({"detail": "You are the professor of this course."}, status=status.HTTP_400_BAD_REQUEST)
         membership, created = CourseMembership.objects.get_or_create(
@@ -136,6 +158,10 @@ class MembershipViewSet(viewsets.ViewSet):
 
     def approve(self, request, course_pk=None, pk=None):
         membership = self._get_membership(course_pk, pk)
+        if membership.status != CourseMembership.Status.PENDING:
+            # UC-13 (tex): only a pending request may be decided; a second
+            # decision is rejected, like the admin registration decisions.
+            return Response({"detail": "This request has already been decided."}, status=status.HTTP_400_BAD_REQUEST)
         membership.status = CourseMembership.Status.APPROVED
         membership.decided_at = timezone.now()
         membership.save(update_fields=["status", "decided_at"])
@@ -146,6 +172,8 @@ class MembershipViewSet(viewsets.ViewSet):
 
     def reject(self, request, course_pk=None, pk=None):
         membership = self._get_membership(course_pk, pk)
+        if membership.status != CourseMembership.Status.PENDING:
+            return Response({"detail": "This request has already been decided."}, status=status.HTTP_400_BAD_REQUEST)
         membership.status = CourseMembership.Status.REJECTED
         membership.reason = request.data.get("reason", "")
         membership.decided_at = timezone.now()
@@ -208,8 +236,12 @@ class MaterialViewSet(viewsets.ModelViewSet):
         attachment = material.attachments.order_by("-uploaded_at").first()
         if attachment is None or not attachment.file:
             return Response({"detail": "No file attached to this material."}, status=status.HTTP_404_NOT_FOUND)
+        try:
+            file_handle = attachment.file.open("rb")
+        except FileNotFoundError:
+            return Response({"detail": "The attached file is missing from storage."}, status=status.HTTP_404_NOT_FOUND)
         return FileResponse(
-            attachment.file.open("rb"),
+            file_handle,
             as_attachment=True,
             filename=attachment.original_name or attachment.file.name,
         )

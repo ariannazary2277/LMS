@@ -28,9 +28,17 @@ class ResourceViewSet(viewsets.ModelViewSet):
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def get_queryset(self):
-        qs = Resource.objects.filter(
-            is_active=True, status=Resource.Status.APPROVED
-        ).select_related("uploaded_by")
+        # The public list shows only approved + active resources.
+        # For detail actions a professor may also see their own uploads
+        # (including ones still pending review), and an admin sees all.
+        qs = Resource.objects.all().select_related("uploaded_by")
+        if self.action == "list":
+            qs = qs.filter(is_active=True, status=Resource.Status.APPROVED)
+        elif self.request.user.role != "admin":
+            qs = qs.filter(
+                Q(is_active=True, status=Resource.Status.APPROVED)
+                | Q(uploaded_by=self.request.user)
+            )
         search = self.request.query_params.get("search")
         if search:
             qs = qs.filter(Q(title__icontains=search) | Q(author__icontains=search))
@@ -48,14 +56,18 @@ class ResourceViewSet(viewsets.ModelViewSet):
         # UC-18: a new upload waits for admin review (UC-22).
         serializer.save(uploaded_by=self.request.user, status=Resource.Status.PENDING)
 
+    def _require_owner_or_admin(self, instance):
+        if self.request.user.role == "admin":
+            return
+        if self.request.user.role != "professor" or instance.uploaded_by_id != self.request.user.id:
+            raise PermissionDenied("Only the professor who uploaded this resource (or an admin) may change it.")
+
     def perform_update(self, serializer):
-        if self.request.user.role not in ("professor", "admin"):
-            raise PermissionDenied("Only professors or admins may edit library resources.")
+        self._require_owner_or_admin(serializer.instance)
         serializer.save()
 
     def perform_destroy(self, instance):
-        if self.request.user.role not in ("professor", "admin"):
-            raise PermissionDenied("Only professors or admins may delete library resources.")
+        self._require_owner_or_admin(instance)
         instance.is_active = False
         instance.save(update_fields=["is_active"])
 
@@ -67,8 +79,12 @@ class ResourceViewSet(viewsets.ModelViewSet):
         primary = resource.files.filter(is_primary=True).first() or resource.files.first()
         if primary is None or not primary.file:
             return Response({"detail": "No file attached to this resource."}, status=status.HTTP_404_NOT_FOUND)
+        try:
+            file_handle = primary.file.open("rb")
+        except FileNotFoundError:
+            return Response({"detail": "The attached file is missing from storage."}, status=status.HTTP_404_NOT_FOUND)
         return FileResponse(
-            primary.file.open("rb"),
+            file_handle,
             as_attachment=True,
             filename=primary.file_name or primary.file.name,
         )

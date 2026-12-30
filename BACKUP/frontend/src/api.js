@@ -39,7 +39,13 @@ api.interceptors.response.use(
       }
       isRefreshing = true;
       try {
-        const { data } = await axios.post('/api/auth/token/refresh/', { refresh });
+        // Use the same instance (not raw axios) so VITE_API_URL is
+        // respected in production; _retry stops the interceptor looping.
+        const { data } = await api.post(
+          '/api/auth/token/refresh/',
+          { refresh },
+          { _retry: true },
+        );
         localStorage.setItem('access', data.access);
         onRefreshed(data.access);
         original.headers.Authorization = `Bearer ${data.access}`;
@@ -72,6 +78,30 @@ function unwrap(res) {
   return res.data;
 }
 
+// A failed file download comes back as a Blob, not JSON: read the error
+// message out of it so the user sees the real reason (e.g. "file missing").
+async function withBlobError(promise) {
+  try {
+    return await promise;
+  } catch (err) {
+    const data = err?.response?.data;
+    if (data instanceof Blob) {
+      let detail = null;
+      try {
+        detail = JSON.parse(await data.text())?.detail;
+      } catch {
+        detail = null;
+      }
+      if (typeof detail === 'string' && detail) {
+        const e = new Error(detail);
+        e.response = err.response;
+        throw e;
+      }
+    }
+    throw err;
+  }
+}
+
 // ---- Auth ----
 export const login = (username, password) =>
   api.post('/api/auth/login/', { username, password }).then(unwrap);
@@ -96,6 +126,8 @@ export const logout = (refresh) =>
 // ---- Courses ----
 export const listCourses = (params) =>
   api.get('/api/courses/', { params }).then(unwrap);
+export const listDiscoverableCourses = () =>
+  api.get('/api/courses/discoverable/').then(unwrap);
 export const createCourse = (payload) =>
   api.post('/api/courses/', payload).then(unwrap);
 export const getCourse = (id) => api.get(`/api/courses/${id}/`).then(unwrap);
@@ -124,9 +156,11 @@ export const createMaterial = (courseId, formData) =>
     })
     .then(unwrap);
 export const downloadMaterial = (courseId, mid) =>
-  api.get(`/api/courses/${courseId}/materials/${mid}/download/`, {
-    responseType: 'blob',
-  });
+  withBlobError(
+    api.get(`/api/courses/${courseId}/materials/${mid}/download/`, {
+      responseType: 'blob',
+    }),
+  );
 
 // ---- Library ----
 export const listResources = (params) =>
@@ -134,7 +168,7 @@ export const listResources = (params) =>
 export const getResource = (id) =>
   api.get(`/api/library/resources/${id}/`).then(unwrap);
 export const downloadResource = (id) =>
-  api.get(`/api/library/resources/${id}/download/`, { responseType: 'blob' });
+  withBlobError(api.get(`/api/library/resources/${id}/download/`, { responseType: 'blob' }));
 export const createResource = (formData) =>
   api
     .post('/api/library/resources/', formData, {
@@ -147,6 +181,8 @@ export const listExams = (courseId) =>
   api.get(`/api/courses/${courseId}/exams/`).then(unwrap);
 export const createExam = (courseId, payload) =>
   api.post(`/api/courses/${courseId}/exams/`, payload).then(unwrap);
+export const updateExam = (id, payload) =>
+  api.patch(`/api/exams/${id}/`, payload).then(unwrap);
 export const getExam = (id) => api.get(`/api/exams/${id}/`).then(unwrap);
 export const startExam = (id) => api.post(`/api/exams/${id}/start/`).then(unwrap);
 export const answerQuestion = (id, payload) =>

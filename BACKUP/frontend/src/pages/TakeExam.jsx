@@ -68,8 +68,15 @@ export default function TakeExam() {
       const data = await startExam(id);
       setAttempt(data);
       setStarted(true);
-      const limit = data.time_limit_minutes ?? exam?.time_limit_minutes;
-      if (limit) setRemaining(Number(limit) * 60);
+      // The countdown runs from the server-side deadline, not from the
+      // full time limit, so it stays correct even if the response was slow.
+      if (data.deadline) {
+        const ms = new Date(data.deadline).getTime() - Date.now();
+        setRemaining(Math.max(0, Math.ceil(ms / 1000)));
+      } else {
+        const limit = data.time_limit_minutes ?? exam?.time_limit_minutes;
+        if (limit) setRemaining(Number(limit) * 60);
+      }
     } catch (err) {
       setError(extractError(err));
     }
@@ -102,7 +109,7 @@ export default function TakeExam() {
   if (submitted) {
     return (
       <div>
-        <h2>{exam.title}</h2>
+        <div className="page-head"><h1 className="page-title">{exam.title}</h1></div>
         {message && <div className="alert success">{message}</div>}
         {result ? (
           <section className="card">
@@ -118,25 +125,52 @@ export default function TakeExam() {
   }
 
   if (!started) {
+    const now = Date.now();
+    const notStarted =
+      exam.available_from && now < new Date(exam.available_from).getTime();
+    const expired =
+      exam.available_to && now > new Date(exam.available_to).getTime();
     return (
       <div>
-        <h2>{exam.title}</h2>
+        <div className="page-head"><h1 className="page-title">{exam.title}</h1></div>
         <p className="muted">{exam.description || ''}</p>
         {exam.time_limit_minutes && (
           <p>محدودیت زمانی: {exam.time_limit_minutes} دقیقه (قابلیت تکمیلی)</p>
         )}
+        {(exam.available_from || exam.available_to) && (
+          <p>
+            بازه شرکت در آزمون:{' '}
+            {exam.available_from
+              ? `از ${new Date(exam.available_from).toLocaleString('fa-IR')}`
+              : ''}
+            {exam.available_to
+              ? ` تا ${new Date(exam.available_to).toLocaleString('fa-IR')}`
+              : ''}
+          </p>
+        )}
         <p>تعداد پرسش‌ها: {questions.length}</p>
         {error && <div className="alert error">{error}</div>}
-        <button className="btn primary" onClick={onStart}>شروع آزمون</button>
+        {notStarted && (
+          <div className="alert">آزمون هنوز شروع نشده است.</div>
+        )}
+        {expired && (
+          <div className="alert">مهلت شرکت در این آزمون به پایان رسیده است.</div>
+        )}
+        <button className="btn primary" onClick={onStart} disabled={notStarted || expired}>
+          شروع آزمون
+        </button>
       </div>
     );
   }
 
   return (
     <div>
-      <h2>{exam.title}</h2>
+      <div className="page-head"><h1 className="page-title">{exam.title}</h1></div>
       {remaining !== null && (
-        <div className="timer">زمان باقی‌مانده: {formatRemaining(remaining)}</div>
+        <div className="timer-bar">
+          <span>زمان باقی‌مانده</span>
+          <span className={`timer-pill ${remaining < 120 ? 'danger' : ''}`}>{formatRemaining(remaining)}</span>
+        </div>
       )}
       {error && <div className="alert error">{error}</div>}
       {message && <div className="alert success">{message}</div>}
@@ -154,7 +188,7 @@ export default function TakeExam() {
             {q.qtype === 'mcq' || q.options ? (
               <div className="options">
                 {(q.options || []).map((opt, i) => (
-                  <label key={i} className="option">
+                  <label key={i} className={`option-card ${answers[q.id ?? idx] === i ? 'selected' : ''}`}>
                     <input
                       type="radio"
                       name={`q-${q.id ?? idx}`}
@@ -167,7 +201,7 @@ export default function TakeExam() {
               </div>
             ) : (
               <textarea
-                rows={4}
+                rows={5}
                 value={answers[q.id ?? idx] || ''}
                 onChange={(e) => setAnswer(q.id ?? idx, e.target.value)}
                 placeholder="پاسخ تشریحی خود را بنویسید…"

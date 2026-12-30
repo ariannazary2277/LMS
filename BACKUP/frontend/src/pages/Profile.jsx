@@ -31,13 +31,14 @@ export default function Profile() {
 
   return (
     <div>
-      <h2>پروفایل من</h2>
+      <div className="page-head"><h1 className="page-title">پروفایل من</h1></div>
       {error && <div className="alert error">{error}</div>}
       {message && <div className="alert success">{message}</div>}
-      <section className="card">
+      <section className="form-card">
         <p>نام کاربری: <strong>{user?.username}</strong></p>
         <p>نقش: <strong>{user?.role}</strong></p>
         <form onSubmit={onSubmit}>
+          <div className="form-grid">
           <label>
             نام کامل
             <input value={fullName} onChange={(e) => setFullName(e.target.value)} />
@@ -54,6 +55,7 @@ export default function Profile() {
             کد استادی
             <input value={teacherCode} onChange={(e) => setTeacherCode(e.target.value)} dir="ltr" />
           </label>
+          </div>
           <button className="btn primary" type="submit">ذخیره تغییرات</button>
         </form>
       </section>

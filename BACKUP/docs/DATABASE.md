@@ -182,8 +182,12 @@ erDiagram
 | `title` | رشته | عنوان آزمون |
 | `description` | متن | توضیحات |
 | `time_limit_minutes` | عدد صحیح، nullable | محدودیت زمانی به دقیقه — **قابلیت تکمیلی** |
+| `available_from` | زمان، nullable | آغاز بازه شرکت در آزمون (خالی یعنی بدون محدودیت) |
+| `available_to` | زمان، nullable | پایان بازه شرکت در آزمون (خالی یعنی بدون محدودیت) |
+| `show_result` | بولین | نمایش نتیجه به دانشجو |
 | `is_published` | بولین | منتشرشده یا نه |
-| `created_at` / `updated_at` | زمان | زمان ایجاد/به‌روزرسانی |
+| `created_by` | FK → `accounts.User` | استاد سازنده |
+| `created_at` | زمان | زمان ایجاد |
 
 ### ۳٫۱۲ `exams.Question` — پرسش آزمون
 
@@ -192,10 +196,10 @@ erDiagram
 | `id` | PK | شناسه |
 | `exam` | FK → `exams.Exam` | آزمون مربوط |
 | `text` | متن | متن پرسش |
-| `question_type` | رشته | `mcq` (چهارگزینه‌ای) / `descriptive` (تشریحی) |
-| `options` | JSON | گزینه‌های پرسش چندگزینه‌ای |
-| `correct_answer` | رشته/JSON | پاسخ صحیح (برای تصحیح خودکار پرسش چندگزینه‌ای) |
-| `order` | عدد صحیح | ترتیب نمایش |
+| `qtype` | رشته | `mcq` (چهارگزینه‌ای) / `descriptive` (تشریحی) |
+| `options` | JSON، nullable | گزینه‌های پرسش چندگزینه‌ای |
+| `correct_option` | عدد صحیح، nullable | شماره گزینه صحیح (از صفر) برای پرسش چندگزینه‌ای |
+| `points` | عدد صحیح | نمره پرسش |
 
 ### ۳٫۱۳ `exams.ExamAttempt` — تلاش دانشجو در آزمون
 
@@ -203,11 +207,11 @@ erDiagram
 |---|---|---|
 | `id` | PK | شناسه |
 | `exam` | FK → `exams.Exam` | آزمون |
-| `user` | FK → `accounts.User` | دانشجو |
-| `status` | رشته | `in_progress` / `submitted` / `graded` |
+| `student` | FK → `accounts.User` | دانشجو |
+| `status` | رشته | `in_progress` / `waiting_grading` / `graded` |
 | `started_at` | زمان | زمان شروع |
 | `submitted_at` | زمان، nullable | زمان ثبت نهایی |
-| `score` | عدد اعشاری، nullable | نمره نهایی (پس از تصحیح) |
+| `total_score` | عدد اعشاری، nullable | نمره نهایی (پس از تصحیح) |
 
 ### ۳٫۱۴ `exams.Answer` — پاسخ دانشجو به یک پرسش
 
@@ -216,9 +220,10 @@ erDiagram
 | `id` | PK | شناسه |
 | `attempt` | FK → `exams.ExamAttempt` | تلاش مربوط |
 | `question` | FK → `exams.Question` | پرسش |
-| `answer_text` | متن | پاسخ دانشجو (متن گزینه انتخاب‌شده یا پاسخ تشریحی) |
+| `selected_option` | عدد صحیح، nullable | شماره گزینه انتخاب‌شده (پرسش چندگزینه‌ای) |
+| `text` | متن | پاسخ تشریحی دانشجو |
 | `score` | عدد اعشاری، nullable | نمره این پاسخ (پرسش تشریحی توسط استاد نمره‌دهی می‌شود) |
-| `answered_at` | زمان | زمان ثبت پاسخ |
+| `is_graded` | بولین | تصحیح شده یا نه |
 
 ### ۳٫۱۵ `core.Notification` — اعلان (قابلیت تکمیلی)
 
