@@ -118,7 +118,7 @@ class ExamViewSet(viewsets.ModelViewSet):
         ).distinct()
         notify_users(list(members), "آزمون جدید",
                      f"A new exam '{exam.title}' was published in {course.title}.",
-                     link=f"/courses/{course.id}/exams/{exam.id}")
+                     link=f"/exams/{exam.id}/take")
 
     def perform_update(self, serializer):
         exam = self.get_object()

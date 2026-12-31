@@ -606,7 +606,7 @@ class NotificationEdgeTests(TestCase):
         notification = self._exam_notifications().get()
         self.assertIn("Quiz", notification.message)
         self.assertEqual(
-            notification.link, f"/courses/{self.course.id}/exams/{exam_id}")
+            notification.link, f"/exams/{exam_id}/take")
 
     def test_editing_published_exam_does_not_notify_again(self):
         exam_id = self._create_exam(is_published=True)
