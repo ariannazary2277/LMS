@@ -326,6 +326,28 @@ class MembershipEdgeTests(TestCase):
         resp = self.client.get(f"/api/courses/{self.course.id}/")
         self.assertEqual(resp.status_code, 403)
 
+    def test_reject_notifies_student_with_reason(self):
+        req_id = self._request().data["id"]
+        self._auth(self.professor)
+        resp = self.client.post(
+            f"/api/courses/{self.course.id}/requests/{req_id}/reject/",
+            {"reason": "Course is full"}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        notification = Notification.objects.get(
+            user=self.student, title="درخواست دسترسی رد شد")
+        self.assertIn(self.course.title, notification.message)
+        self.assertIn("Course is full", notification.message)
+        self.assertEqual(notification.link, f"/courses/{self.course.id}")
+
+    def test_approve_still_notifies_student(self):
+        req_id = self._request().data["id"]
+        self._auth(self.professor)
+        resp = self.client.post(
+            f"/api/courses/{self.course.id}/requests/{req_id}/approve/", {}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertTrue(Notification.objects.filter(
+            user=self.student, title="درخواست دسترسی تایید شد").exists())
+
     def test_decisions_by_non_owner_or_student_forbidden(self):
         req_id = self._request().data["id"]
         for user in (self.professor2, self.student):

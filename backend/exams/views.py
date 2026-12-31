@@ -106,21 +106,30 @@ class ExamViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Only the course professor may create exams.")
         exam = serializer.save(course=course, created_by=self.request.user)
         if exam.is_published:
-            from django.contrib.auth import get_user_model
+            self._notify_exam_published(exam)
 
-            members = get_user_model().objects.filter(
-                course_memberships__course=course,
-                course_memberships__status="approved",
-            ).distinct()
-            notify_users(list(members), "آزمون جدید",
-                         f"A new exam '{exam.title}' was published in {course.title}.",
-                         link=f"/courses/{course.id}/exams/{exam.id}")
+    def _notify_exam_published(self, exam):
+        from django.contrib.auth import get_user_model
+
+        course = exam.course
+        members = get_user_model().objects.filter(
+            course_memberships__course=course,
+            course_memberships__status="approved",
+        ).distinct()
+        notify_users(list(members), "آزمون جدید",
+                     f"A new exam '{exam.title}' was published in {course.title}.",
+                     link=f"/courses/{course.id}/exams/{exam.id}")
 
     def perform_update(self, serializer):
         exam = self.get_object()
         if not _is_professor_of_course(self.request.user, exam.course):
             raise PermissionDenied("Only the course professor may edit exams.")
-        serializer.save()
+        was_published = exam.is_published
+        exam = serializer.save()
+        # Notify only on the unpublished -> published transition, so
+        # editing an already-published exam (or unpublishing) stays silent.
+        if exam.is_published and not was_published:
+            self._notify_exam_published(exam)
 
     def perform_destroy(self, instance):
         if not _is_professor_of_course(self.request.user, instance.course):

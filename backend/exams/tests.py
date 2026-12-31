@@ -580,6 +580,48 @@ class NotificationEdgeTests(TestCase):
         self.assertTrue(Notification.objects.filter(
             user=self.student, title__icontains="آزمون").exists())
 
+    def _create_exam(self, is_published):
+        self.client.force_authenticate(user=self.professor)
+        resp = self.client.post(
+            f"/api/courses/{self.course.id}/exams/",
+            {"title": "Quiz", "description": "", "is_published": is_published,
+             "questions": [{"text": "Q?", "qtype": "mcq", "options": ["x", "y"],
+                            "correct_option": 0, "points": 1}]},
+            format="json")
+        self.assertEqual(resp.status_code, 201, resp.content)
+        return resp.data["id"]
+
+    def _exam_notifications(self):
+        return Notification.objects.filter(user=self.student, title="آزمون جدید")
+
+    def test_publishing_exam_via_update_notifies_members(self):
+        exam_id = self._create_exam(is_published=False)
+        self.assertEqual(self._exam_notifications().count(), 0)
+        resp = self.client.patch(
+            f"/api/exams/{exam_id}/", {"is_published": True}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        notification = self._exam_notifications().get()
+        self.assertIn("Quiz", notification.message)
+        self.assertEqual(
+            notification.link, f"/courses/{self.course.id}/exams/{exam_id}")
+
+    def test_editing_published_exam_does_not_notify_again(self):
+        exam_id = self._create_exam(is_published=True)
+        self.assertEqual(self._exam_notifications().count(), 1)
+        resp = self.client.patch(
+            f"/api/exams/{exam_id}/",
+            {"title": "Quiz v2", "is_published": True}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(self._exam_notifications().count(), 1)
+
+    def test_unpublishing_exam_does_not_notify(self):
+        exam_id = self._create_exam(is_published=True)
+        self.assertEqual(self._exam_notifications().count(), 1)
+        resp = self.client.patch(
+            f"/api/exams/{exam_id}/", {"is_published": False}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(self._exam_notifications().count(), 1)
+
     def test_membership_approval_notifies_student(self):
         student2 = User.objects.create_user(username="s2", password="123456", role="student")
         self.client.force_authenticate(user=student2)

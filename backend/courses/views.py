@@ -186,6 +186,12 @@ class MembershipViewSet(viewsets.ViewSet):
         membership.reason = request.data.get("reason", "")
         membership.decided_at = timezone.now()
         membership.save(update_fields=["status", "reason", "decided_at"])
+        message = f"Your access request for {membership.course.title} was rejected."
+        if membership.reason:
+            message += f" Reason: {membership.reason}"
+        notify_users([membership.user], "درخواست دسترسی رد شد",
+                     message,
+                     link=f"/courses/{membership.course.id}")
         return Response(CourseMembershipSerializer(membership).data)
 
 
