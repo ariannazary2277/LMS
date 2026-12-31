@@ -265,16 +265,26 @@ class LibraryModerationTests(TestCase):
         self.resource.refresh_from_db()
         self.assertTrue(self.resource.is_active)
 
-    def test_owner_delete_soft_deactivates(self):
+    def test_owner_delete_removes_resource(self):
         self.client.force_authenticate(user=self.professor)
         resp = self.client.delete(f"/api/library/resources/{self.resource.id}/")
         self.assertEqual(resp.status_code, 204, resp.content)
-        self.resource.refresh_from_db()
-        self.assertFalse(self.resource.is_active)
-        self.assertTrue(Resource.objects.filter(pk=self.resource.pk).exists())
+        self.assertFalse(Resource.objects.filter(pk=self.resource.pk).exists())
         self.client.force_authenticate(user=self.student)
         resp = self.client.get("/api/library/resources/?search=Networking")
         self.assertEqual(resp.data["results"], [])
+
+    def test_admin_delete_removes_resource(self):
+        self.client.force_authenticate(user=self.admin)
+        resp = self.client.delete(f"/api/library/resources/{self.resource.id}/")
+        self.assertEqual(resp.status_code, 204, resp.content)
+        self.assertFalse(Resource.objects.filter(pk=self.resource.pk).exists())
+
+    def test_other_professor_cannot_delete_resource(self):
+        self.client.force_authenticate(user=self.professor2)
+        resp = self.client.delete(f"/api/library/resources/{self.resource.id}/")
+        self.assertEqual(resp.status_code, 403)
+        self.assertTrue(Resource.objects.filter(pk=self.resource.pk).exists())
 
     def test_moderation_history_recorded_on_each_decision(self):
         for action in ("approve", "deactivate", "reactivate", "reject"):

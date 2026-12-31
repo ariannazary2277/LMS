@@ -8,6 +8,7 @@ import {
   listModeration,
   listRegistrations,
   moderateResource,
+  deleteResource,
   setCourseActive,
   setUserActive,
 } from '../api.js';
@@ -305,7 +306,17 @@ export default function AdminPanel() {
                         >
                           فعال‌سازی مجدد
                         </button>
-                      )}
+                      )}{' '}
+                      <button
+                        className="btn small danger"
+                        onClick={() => {
+                          if (window.confirm(`منبع «${r.title}» برای همیشه حذف شود؟`)) {
+                            run(() => deleteResource(r.id), 'منبع حذف شد.');
+                          }
+                        }}
+                      >
+                        حذف
+                      </button>
                     </td>
                   </tr>
                 ))}

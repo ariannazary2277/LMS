@@ -16,6 +16,7 @@ function SearchIcon() {
 export default function Courses() {
   const { user } = useAuth();
   const isProfessor = user?.role === 'professor';
+  const isAdmin = user?.role === 'admin';
   const [courses, setCourses] = useState([]);
   const [discoverable, setDiscoverable] = useState([]);
   const [error, setError] = useState('');
@@ -31,7 +32,7 @@ export default function Courses() {
       .then((data) => setCourses(data.results || []))
       .catch((err) => setError(extractError(err)))
       .finally(() => setLoading(false));
-    if (!isProfessor) {
+    if (!isProfessor && !isAdmin) {
       listDiscoverableCourses()
         .then((data) => setDiscoverable(data.results || []))
         .catch(() => setDiscoverable([]));
@@ -136,7 +137,7 @@ export default function Courses() {
         </div>
       )}
 
-      {!isProfessor && visibleDiscoverable.length > 0 && (
+      {!isProfessor && !isAdmin && visibleDiscoverable.length > 0 && (
         <>
           <div className="section-head" style={{ marginTop: '1.5rem' }}>
             <h2 className="section-title">کورس‌های دیگر — درخواست دسترسی</h2>

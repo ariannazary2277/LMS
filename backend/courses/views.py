@@ -32,6 +32,19 @@ def _require_owner_professor(request, course):
         raise PermissionDenied("Only the course professor may do this.")
 
 
+def _require_owner_professor_or_admin(request, course):
+    """Owner professor or a system admin may edit/delete course content.
+
+    Admins oversee every course, so they must be able to remove a
+    material without being the course professor; other professors and
+    students still get 403. Creating materials stays owner-only
+    (see MaterialViewSet.perform_create).
+    """
+    if request.user.role == "admin" or request.user.is_superuser:
+        return
+    _require_owner_professor(request, course)
+
+
 class CourseViewSet(viewsets.ModelViewSet):
     serializer_class = CourseSerializer
     permission_classes = [IsAuthenticated]
@@ -41,6 +54,10 @@ class CourseViewSet(viewsets.ModelViewSet):
         qs = Course.objects.filter(is_active=True).select_related("professor")
         if user.role == "professor":
             return qs.filter(professor=user)
+        if user.role == "admin" or user.is_superuser:
+            # Admins oversee every course: they see all active courses
+            # in the main list and never need to request access.
+            return qs
         # Students and guests see only courses with an approved membership.
         return qs.filter(memberships__user=user, memberships__status="approved").distinct()
 
@@ -74,13 +91,17 @@ class CourseViewSet(viewsets.ModelViewSet):
         no approved membership in (UC-10/UC-14): students and guests need
         to see a course before they can request access to it."""
         user = request.user
-        qs = (
-            Course.objects.filter(is_active=True)
-            .exclude(memberships__user=user, memberships__status="approved")
-            .exclude(professor=user)
-            .select_related("professor")
-            .distinct()
-        )
+        if user.role == "admin" or user.is_superuser:
+            # Admins already see every course in the main list.
+            qs = Course.objects.none()
+        else:
+            qs = (
+                Course.objects.filter(is_active=True)
+                .exclude(memberships__user=user, memberships__status="approved")
+                .exclude(professor=user)
+                .select_related("professor")
+                .distinct()
+            )
         page = self.paginate_queryset(qs)
         if page is not None:
             return self.get_paginated_response(CourseSerializer(page, many=True).data)
@@ -103,6 +124,8 @@ class CourseViewSet(viewsets.ModelViewSet):
             return Response({"detail": "This course is not active."}, status=status.HTTP_400_BAD_REQUEST)
         if course.professor_id == request.user.id:
             return Response({"detail": "You are the professor of this course."}, status=status.HTTP_400_BAD_REQUEST)
+        if request.user.role == "admin" or request.user.is_superuser:
+            return Response({"detail": "Admins already have access to all courses."}, status=status.HTTP_400_BAD_REQUEST)
         membership, created = CourseMembership.objects.get_or_create(
             user=request.user, course=course,
             defaults={"status": CourseMembership.Status.PENDING},
@@ -210,6 +233,8 @@ class MaterialViewSet(viewsets.ModelViewSet):
         if not user_can_access_course(self.request.user, course):
             raise PermissionDenied("You do not have access to this course.")
         qs = CourseMaterial.objects.filter(course=course).select_related("created_by")
+        if self.request.user.role == "admin" or self.request.user.is_superuser:
+            return qs
         if self.request.user.role != "professor" or course.professor_id != self.request.user.id:
             qs = qs.filter(status=CourseMaterial.Status.PUBLISHED)
         return qs
@@ -219,7 +244,10 @@ class MaterialViewSet(viewsets.ModelViewSet):
         if not user_can_access_course(self.request.user, course):
             raise PermissionDenied("You do not have access to this course.")
         material = get_object_or_404(CourseMaterial, pk=self.kwargs["pk"], course=course)
-        if material.status == CourseMaterial.Status.DRAFT and course.professor_id != self.request.user.id:
+        if (material.status == CourseMaterial.Status.DRAFT
+                and course.professor_id != self.request.user.id
+                and self.request.user.role != "admin"
+                and not self.request.user.is_superuser):
             raise PermissionDenied("This material is not published yet.")
         return material
 
@@ -237,11 +265,11 @@ class MaterialViewSet(viewsets.ModelViewSet):
                      link=f"/courses/{course.id}")
 
     def perform_update(self, serializer):
-        _require_owner_professor(self.request, self.get_object().course)
+        _require_owner_professor_or_admin(self.request, self.get_object().course)
         serializer.save()
 
     def perform_destroy(self, instance):
-        _require_owner_professor(self.request, instance.course)
+        _require_owner_professor_or_admin(self.request, instance.course)
         instance.delete()
 
     @action(detail=True, methods=["get"], url_path="download")
