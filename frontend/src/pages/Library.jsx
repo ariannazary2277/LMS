@@ -20,11 +20,20 @@ function SearchIcon() {
   );
 }
 
+const ROLE_LABEL = {
+  professor: 'استاد',
+  student: 'دانشجو',
+  guest: 'دانشجوی مهمان',
+  admin: 'مدیر',
+};
+
 export default function Library() {
   const { user } = useAuth();
-  const isProfessor = user?.role === 'professor';
   const isAdmin = user?.role === 'admin';
-  const canDelete = (r) => isAdmin || (isProfessor && r.uploaded_by?.id === user.id);
+  const canUpload = !isAdmin;
+  const canDelete = (r) => isAdmin || r.uploaded_by?.id === user.id;
+  const uploaderName = (r) => r.uploaded_by?.full_name || r.uploaded_by?.username || '—';
+  const uploaderRoleLabel = (r) => ROLE_LABEL[r.uploaded_by?.role] || r.uploaded_by?.role || '';
   const [resources, setResources] = useState([]);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
@@ -111,13 +120,15 @@ export default function Library() {
     if (resDesc) fd.append('description', resDesc);
     if (resFile) fd.append('file', resFile);
     try {
-      await createResource(fd);
+      const created = await createResource(fd);
       setTitle('');
       setResAuthor('');
       setResCategory('other');
       setResDesc('');
       setResFile(null);
-      setMessage('منبع در کتابخانه ثبت شد.');
+      setMessage(created?.status === 'pending'
+        ? 'منبع ثبت شد و در انتظار تایید مدیر است.'
+        : 'منبع در کتابخانه منتشر شد.');
       load();
     } catch (err) {
       setError(extractError(err));
@@ -157,10 +168,10 @@ export default function Library() {
         <button className="btn primary" type="submit">جست‌وجو</button>
       </form>
 
-      {isProfessor && (
+      {canUpload && (
         <section className="form-card">
           <h3>افزودن منبع به کتابخانه</h3>
-          <p className="muted">منابع کتابخانه فقط توسط استاد ثبت می‌شوند؛ دانشجو امکان بارگذاری در کتابخانه ندارد.</p>
+          <p className="muted">منبع استاد بلافاصله در کتابخانه منتشر می‌شود؛ منبع دانشجو و دانشجوی مهمان پس از تایید مدیر منتشر می‌شود.</p>
           <form onSubmit={onUpload}>
             <div className="form-grid">
               <label>
@@ -206,10 +217,12 @@ export default function Library() {
               <h3>
                 {r.title}{' '}
                 {r.category && <span className="badge">{CATEGORY_LABEL[r.category] || r.category}</span>}
+                {uploaderRoleLabel(r) && <span className="badge">{uploaderRoleLabel(r)}</span>}
                 {r.status && <span className={`badge ${r.status === 'active' ? 'ok' : r.status === 'pending' ? 'warn' : ''}`}>{r.status === 'active' ? 'فعال' : r.status === 'pending' ? 'در انتظار بررسی' : r.status}</span>}
               </h3>
               <p className="muted clamp-2">{r.description || 'بدون توضیح'}</p>
               <p className="meta-line">{r.author || 'نویسنده نامشخص'}</p>
+              <p className="meta-line">ثبت‌کننده: {uploaderName(r)}</p>
               <div className="card-actions">
                 <button className="btn small" onClick={() => onSelect(r.id)}>مشاهده جزئیات</button>
                 {r.files && r.files.length > 0 && (
@@ -226,8 +239,12 @@ export default function Library() {
 
       {selected && (
         <section className="card">
-          <h3>{selected.title}</h3>
+          <h3>
+            {selected.title}{' '}
+            {uploaderRoleLabel(selected) && <span className="badge">{uploaderRoleLabel(selected)}</span>}
+          </h3>
           <p>نویسنده: {selected.author || '—'}</p>
+          <p>ثبت‌کننده: {uploaderName(selected)}</p>
           <p>دسته‌بندی: {CATEGORY_LABEL[selected.category] || selected.category || '—'}</p>
           <p className="muted">{selected.description || ''}</p>
           <div className="card-actions">

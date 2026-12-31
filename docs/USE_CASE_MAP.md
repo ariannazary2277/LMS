@@ -52,7 +52,7 @@
 | UC-17 | اعطای مستقیم دسترسی (دانشجوی مهمان) | `POST /api/courses/{id}/grant/` | `CourseDetail.jsx` | `courses.CourseMembership` |
 | UC-18 | بارگذاری محتوای کورس | `POST /api/courses/{id}/materials/` | `CourseDetail.jsx` | `courses.CourseMaterial`، `courses.Attachment` |
 | UC-19 | مشاهده/دانلود محتوای کورس | `GET /api/courses/{id}/materials/`، `GET /api/courses/{id}/materials/{mid}/download/` | `CourseDetail.jsx` | `courses.CourseMaterial`، `courses.Attachment` |
-| UC-20 | ثبت منبع در کتابخانه (استاد) | `POST /api/library/resources/` | `Library.jsx` | `library.Resource`، `library.ResourceFile` |
+| UC-20 | ثبت منبع در کتابخانه (استاد، دانشجو یا دانشجوی مهمان؛ منبع استاد بلافاصله منتشر می‌شود، منبع دانشجو/مهمان در انتظار تایید مدیر است) | `POST /api/library/resources/` | `Library.jsx` | `library.Resource`، `library.ResourceFile` |
 | UC-21 | جست‌وجوی منابع کتابخانه | `GET /api/library/resources/?search=&category=&author=` | `Library.jsx` | `library.Resource` |
 | UC-22 | مشاهده جزئیات و دانلود منبع | `GET /api/library/resources/{id}/`، `GET /api/library/resources/{id}/download/` | `Library.jsx` | `library.Resource`، `library.ResourceFile` |
 | UC-23 | ایجاد آزمون در کورس | `POST /api/courses/{id}/exams/`، `GET /api/courses/{id}/exams/` | `CourseDetail.jsx` | `exams.Exam`، `exams.Question` |
@@ -67,7 +67,7 @@
 | UC-06 | تایید درخواست ثبت‌نام (فقط با سیاست تأیید مدیر) | `GET /api/admin/registrations/`، `POST /api/admin/registrations/{id}/approve/` | `AdminPanel.jsx` (زبانه تأیید ثبت‌نام) | `accounts.User` (`approval_status`) |
 | UC-07 | رد درخواست ثبت‌نام (فقط با سیاست تأیید مدیر) | `POST /api/admin/registrations/{id}/reject/` | `AdminPanel.jsx` | `accounts.User` (`approval_status`) |
 | UC-22 | نظارت بر منابع کتابخانه | `GET /api/library/resources/moderation/?status=` | `AdminPanel.jsx` (زبانه نظارت بر منابع) | `library.Resource`، `library.ModerationHistory` |
-| UC-23 | حذف یا غیرفعال‌سازی منبع | `POST /api/library/resources/{id}/reject/`، `POST /api/library/resources/{id}/deactivate/`، `POST /api/library/resources/{id}/reactivate/`، `POST /api/library/resources/{id}/approve/` | `AdminPanel.jsx` | `library.Resource`، `library.ModerationHistory` |
+| UC-23 | حذف یا غیرفعال‌سازی منبع | `DELETE /api/library/resources/{id}/` (آپلودکننده یا مدیر)، `POST /api/library/resources/{id}/reject/`، `POST /api/library/resources/{id}/deactivate/`، `POST /api/library/resources/{id}/reactivate/`، `POST /api/library/resources/{id}/approve/` | `AdminPanel.jsx`، `Library.jsx` | `library.Resource`، `library.ModerationHistory` |
 | UC-24 | مدیریت کاربران | `GET /api/admin/users/`، `POST /api/admin/users/{id}/set-active/` | `AdminPanel.jsx` (زبانه کاربران) | `accounts.User` |
 | UC-25 | مدیریت دوره‌ها توسط مدیر | `GET /api/admin/courses/`، `POST /api/admin/courses/{id}/set-active/` | `AdminPanel.jsx` (زبانه دوره‌ها) | `courses.Course` |
 | UC-26 | مشاهده گزارش فعالیت‌ها | `GET /api/admin/logs/?user=&action=&from=&to=` | `AdminPanel.jsx` (زبانه گزارش فعالیت‌ها) | `core.ActivityLog` |
