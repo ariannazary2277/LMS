@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth.jsx';
 import {
-  listResources, getResource, downloadResource, createResource, extractError,
+  listResources, getResource, downloadResource, createResource, deleteResource, extractError,
 } from '../api.js';
 
 const CATEGORY_LABEL = {
@@ -23,6 +23,8 @@ function SearchIcon() {
 export default function Library() {
   const { user } = useAuth();
   const isProfessor = user?.role === 'professor';
+  const isAdmin = user?.role === 'admin';
+  const canDelete = (r) => isAdmin || (isProfessor && r.uploaded_by?.id === user.id);
   const [resources, setResources] = useState([]);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
@@ -75,6 +77,20 @@ export default function Library() {
       a.download = filename || 'resource';
       a.click();
       URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(extractError(err));
+    }
+  }
+
+  async function onDelete(r) {
+    setError('');
+    setMessage('');
+    if (!window.confirm(`منبع «${r.title}» برای همیشه حذف شود؟`)) return;
+    try {
+      await deleteResource(r.id);
+      setSelected(null);
+      setMessage('منبع حذف شد.');
+      load();
     } catch (err) {
       setError(extractError(err));
     }
@@ -199,6 +215,9 @@ export default function Library() {
                 {r.files && r.files.length > 0 && (
                   <button className="btn primary small" onClick={() => onDownload(r.id, r.title)}>دانلود</button>
                 )}
+                {canDelete(r) && (
+                  <button className="btn small danger" onClick={() => onDelete(r)}>حذف</button>
+                )}
               </div>
             </article>
           ))}
@@ -216,6 +235,9 @@ export default function Library() {
               <button className="btn primary" onClick={() => onDownload(selected.id, selected.title)}>
                 دانلود منبع
               </button>
+            )}
+            {canDelete(selected) && (
+              <button className="btn danger" onClick={() => onDelete(selected)}>حذف</button>
             )}
             <button className="btn" onClick={() => setSelected(null)}>بستن</button>
           </div>

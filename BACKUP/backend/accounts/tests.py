@@ -501,10 +501,10 @@ class DashboardTests(TestCase):
         self.assertEqual(self._course_ids(self.student), {self.course1.id})
         self.assertEqual(self._course_ids(self.guest), {self.course1.id})
 
-    def test_admin_course_list_is_empty_but_admin_panel_lists_all(self):
-        # /api/courses/ is the role dashboard list (admin has no memberships);
-        # the admin panel endpoint is where the admin sees every course.
-        self.assertEqual(self._course_ids(self.admin), set())
+    def test_admin_course_list_shows_all_courses(self):
+        # /api/courses/ shows every active course to the admin (no
+        # membership request needed); the admin panel lists them too.
+        self.assertEqual(self._course_ids(self.admin), {self.course1.id, self.course2.id})
         self.client.force_authenticate(user=self.admin)
         resp = self.client.get("/api/admin/courses/")
         self.assertEqual(resp.status_code, 200)

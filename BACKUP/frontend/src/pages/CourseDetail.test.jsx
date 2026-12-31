@@ -10,6 +10,7 @@ const mockListExams = vi.fn();
 const mockListRequests = vi.fn();
 const mockCreateExam = vi.fn();
 const mockUpdateExam = vi.fn();
+const mockDeleteMaterial = vi.fn();
 
 vi.mock('../auth.jsx', () => ({
   useAuth: () => mockAuth,
@@ -20,6 +21,7 @@ vi.mock('../api.js', () => ({
   listMaterials: (...a) => mockListMaterials(...a),
   createMaterial: vi.fn(),
   downloadMaterial: vi.fn(),
+  deleteMaterial: (...a) => mockDeleteMaterial(...a),
   listRequests: (...a) => mockListRequests(...a),
   approveRequest: vi.fn(),
   rejectRequest: vi.fn(),
@@ -41,8 +43,12 @@ describe('CourseDetail exam form', () => {
     mockListRequests.mockClear();
     mockCreateExam.mockClear();
     mockUpdateExam.mockClear();
+    mockDeleteMaterial.mockClear();
+    mockDeleteMaterial.mockResolvedValue({});
     mockGetCourse.mockResolvedValue(COURSE);
-    mockListMaterials.mockResolvedValue(paged([]));
+    mockListMaterials.mockResolvedValue(paged([
+      { id: 7, title: 'جزوه فصل ۱', status: 'published', attachments: [] },
+    ]));
     mockListRequests.mockResolvedValue(paged([]));
     mockCreateExam.mockResolvedValue({ id: 5 });
     mockUpdateExam.mockResolvedValue({ id: 1 });
@@ -117,5 +123,28 @@ describe('CourseDetail exam form', () => {
     await screen.findByText('آزمون میان‌ترم');
     fireEvent.click(screen.getByRole('button', { name: 'انتشار' }));
     await waitFor(() => expect(mockUpdateExam).toHaveBeenCalledWith(1, { is_published: true }));
+  });
+
+  it('admin sees a material delete button and deleting calls deleteMaterial', async () => {
+    setAuthUser(authUser.admin);
+    vi.stubGlobal('confirm', () => true);
+    renderDetail();
+    await screen.findByText('جزوه فصل ۱');
+    fireEvent.click(screen.getByRole('button', { name: 'حذف' }));
+    await waitFor(() => expect(mockDeleteMaterial).toHaveBeenCalledWith('1', 7));
+    expect(await screen.findByText('محتوا حذف شد.')).toBeInTheDocument();
+  });
+
+  it('owner professor sees a material delete button, students do not', async () => {
+    renderDetail();
+    await screen.findByText('جزوه فصل ۱');
+    expect(screen.getByRole('button', { name: 'حذف' })).toBeInTheDocument();
+  });
+
+  it('student sees no material delete button', async () => {
+    setAuthUser(authUser.student);
+    renderDetail();
+    await screen.findByText('جزوه فصل ۱');
+    expect(screen.queryByRole('button', { name: 'حذف' })).not.toBeInTheDocument();
   });
 });

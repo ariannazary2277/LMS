@@ -326,6 +326,28 @@ class MembershipEdgeTests(TestCase):
         resp = self.client.get(f"/api/courses/{self.course.id}/")
         self.assertEqual(resp.status_code, 403)
 
+    def test_reject_notifies_student_with_reason(self):
+        req_id = self._request().data["id"]
+        self._auth(self.professor)
+        resp = self.client.post(
+            f"/api/courses/{self.course.id}/requests/{req_id}/reject/",
+            {"reason": "Course is full"}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        notification = Notification.objects.get(
+            user=self.student, title="درخواست دسترسی رد شد")
+        self.assertIn(self.course.title, notification.message)
+        self.assertIn("Course is full", notification.message)
+        self.assertEqual(notification.link, f"/courses/{self.course.id}")
+
+    def test_approve_still_notifies_student(self):
+        req_id = self._request().data["id"]
+        self._auth(self.professor)
+        resp = self.client.post(
+            f"/api/courses/{self.course.id}/requests/{req_id}/approve/", {}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertTrue(Notification.objects.filter(
+            user=self.student, title="درخواست دسترسی تایید شد").exists())
+
     def test_decisions_by_non_owner_or_student_forbidden(self):
         req_id = self._request().data["id"]
         for user in (self.professor2, self.student):
@@ -496,3 +518,88 @@ class MaterialEdgeTests(TestCase):
         self._create_material(status="published")
         self.assertTrue(
             Notification.objects.filter(user=self.student).exists())
+
+
+class AdminCourseAccessTests(TestCase):
+    """Admins see all courses and can delete materials, without requesting."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.professor = make_user("ostad1", "professor")
+        self.professor2 = make_user("ostad2", "professor")
+        self.student = make_user("daneshjoo1", "student")
+        self.admin = make_user("admin", "admin")
+        self.course = Course.objects.create(title="Networks", professor=self.professor)
+        self.other_course = Course.objects.create(title="Software", professor=self.professor2)
+        CourseMembership.objects.create(user=self.student, course=self.course, status="approved")
+
+    def _auth(self, user):
+        self.client.force_authenticate(user=user)
+
+    def _create_material(self):
+        self._auth(self.professor)
+        resp = self.client.post(
+            f"/api/courses/{self.course.id}/materials/",
+            {"title": "Notes", "text": "hello", "status": "published"}, format="multipart")
+        self.assertEqual(resp.status_code, 201, resp.content)
+        return resp.data["id"]
+
+    def test_admin_list_returns_all_active_courses(self):
+        self._auth(self.admin)
+        resp = self.client.get("/api/courses/")
+        self.assertEqual(resp.status_code, 200)
+        titles = [c["title"] for c in resp.data["results"]]
+        self.assertIn("Networks", titles)
+        self.assertIn("Software", titles)
+        # A student only sees the course they are a member of.
+        self._auth(self.student)
+        resp = self.client.get("/api/courses/")
+        self.assertEqual([c["title"] for c in resp.data["results"]], ["Networks"])
+
+    def test_admin_discoverable_is_empty(self):
+        self._auth(self.admin)
+        resp = self.client.get("/api/courses/discoverable/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["results"], [])
+
+    def test_admin_request_access_returns_400(self):
+        self._auth(self.admin)
+        resp = self.client.post(f"/api/courses/{self.other_course.id}/request-access/")
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("already have access", resp.data["detail"])
+
+    def test_admin_can_delete_and_update_material(self):
+        material_id = self._create_material()
+        self._auth(self.admin)
+        resp = self.client.patch(
+            f"/api/courses/{self.course.id}/materials/{material_id}/",
+            {"title": "Notes (admin edit)"}, format="multipart")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        resp = self.client.delete(f"/api/courses/{self.course.id}/materials/{material_id}/")
+        self.assertEqual(resp.status_code, 204, resp.content)
+        self.assertFalse(CourseMaterial.objects.filter(pk=material_id).exists())
+
+    def test_admin_can_delete_draft_material(self):
+        self._auth(self.professor)
+        resp = self.client.post(
+            f"/api/courses/{self.course.id}/materials/",
+            {"title": "Draft", "text": "", "status": "draft"}, format="multipart")
+        material_id = resp.data["id"]
+        self._auth(self.admin)
+        resp = self.client.delete(f"/api/courses/{self.course.id}/materials/{material_id}/")
+        self.assertEqual(resp.status_code, 204, resp.content)
+        self.assertFalse(CourseMaterial.objects.filter(pk=material_id).exists())
+
+    def test_admin_cannot_create_material(self):
+        self._auth(self.admin)
+        resp = self.client.post(
+            f"/api/courses/{self.course.id}/materials/",
+            {"title": "X", "text": "", "status": "published"}, format="multipart")
+        self.assertEqual(resp.status_code, 403)
+
+    def test_student_cannot_delete_material(self):
+        material_id = self._create_material()
+        self._auth(self.student)
+        resp = self.client.delete(f"/api/courses/{self.course.id}/materials/{material_id}/")
+        self.assertEqual(resp.status_code, 403)
+        self.assertTrue(CourseMaterial.objects.filter(pk=material_id).exists())

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import {
-  getCourse, listMaterials, createMaterial, downloadMaterial,
+  getCourse, listMaterials, createMaterial, downloadMaterial, deleteMaterial,
   listRequests, approveRequest, rejectRequest, grantAccess,
   listExams, createExam, updateExam, extractError,
 } from '../api.js';
@@ -21,6 +21,7 @@ export default function CourseDetail() {
   const { id } = useParams();
   const { user } = useAuth();
   const isProfessor = user?.role === 'professor';
+  const isAdmin = user?.role === 'admin';
   const [course, setCourse] = useState(null);
   const [materials, setMaterials] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -28,6 +29,9 @@ export default function CourseDetail() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(true);
+  // Only the course's own professor (or an admin) may delete a material;
+  // other professors see no delete button for this course's materials.
+  const canDeleteMaterial = isAdmin || (isProfessor && course?.professor?.id === user.id);
 
   const [matTitle, setMatTitle] = useState('');
   const [matText, setMatText] = useState('');
@@ -98,6 +102,19 @@ export default function CourseDetail() {
       a.download = filename || 'material';
       a.click();
       URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(extractError(err));
+    }
+  }
+
+  async function onDeleteMaterial(m) {
+    setError('');
+    setMessage('');
+    if (!window.confirm(`محتوای «${m.title}» برای همیشه حذف شود؟`)) return;
+    try {
+      await deleteMaterial(id, m.id);
+      setMessage('محتوا حذف شد.');
+      load();
     } catch (err) {
       setError(extractError(err));
     }
@@ -261,6 +278,9 @@ export default function CourseDetail() {
                   >
                     دانلود فایل
                   </button>
+                )}
+                {canDeleteMaterial && (
+                  <button className="btn small danger" onClick={() => onDeleteMaterial(m)}>حذف</button>
                 )}
               </li>
             ))}

@@ -7,6 +7,7 @@ const mockListResources = vi.fn();
 const mockGetResource = vi.fn();
 const mockDownloadResource = vi.fn();
 const mockCreateResource = vi.fn();
+const mockDeleteResource = vi.fn();
 
 vi.mock('../auth.jsx', () => ({
   useAuth: () => mockAuth,
@@ -17,10 +18,11 @@ vi.mock('../api.js', () => ({
   getResource: (...a) => mockGetResource(...a),
   downloadResource: (...a) => mockDownloadResource(...a),
   createResource: (...a) => mockCreateResource(...a),
+  deleteResource: (...a) => mockDeleteResource(...a),
   extractError: (err) => err?.message || 'خطایی رخ داد',
 }));
 
-const withFile = { id: 1, title: 'کتاب شبکه', author: 'Kurose', category: 'book', description: 'مرجع', files: [{ id: 1, original_name: 'book.pdf' }] };
+const withFile = { id: 1, title: 'کتاب شبکه', author: 'Kurose', category: 'book', description: 'مرجع', uploaded_by: { id: 2, username: 'ostad1' }, files: [{ id: 1, original_name: 'book.pdf' }] };
 const withoutFile = { id: 2, title: 'جزوه قدیمی', author: 'استاد', category: 'notes', description: 'جزوه', files: [] };
 
 describe('Library', () => {
@@ -29,6 +31,9 @@ describe('Library', () => {
     mockGetResource.mockResolvedValue(withFile);
     mockDownloadResource.mockResolvedValue({ data: new Blob(['x']) });
     mockCreateResource.mockResolvedValue({ id: 3 });
+    mockDeleteResource.mockClear();
+    mockDeleteResource.mockResolvedValue({});
+    vi.stubGlobal('confirm', () => true);
   });
 
   it('category dropdown shows all Persian labels', async () => {
@@ -82,5 +87,26 @@ describe('Library', () => {
     renderWithRouter(<Library />);
     await screen.findByText('کتاب شبکه');
     expect(screen.queryByText('افزودن منبع به کتابخانه')).not.toBeInTheDocument();
+  });
+
+  it('admin sees a delete button and deleting calls deleteResource', async () => {
+    setAuthUser(authUser.admin);
+    renderWithRouter(<Library />);
+    await screen.findByText('کتاب شبکه');
+    fireEvent.click(screen.getAllByRole('button', { name: 'حذف' })[0]);
+    await waitFor(() => expect(mockDeleteResource).toHaveBeenCalledWith(1));
+    expect(await screen.findByText('منبع حذف شد.')).toBeInTheDocument();
+  });
+
+  it('owner professor sees a delete button, students do not', async () => {
+    setAuthUser(authUser.professor);
+    const { unmount } = renderWithRouter(<Library />);
+    await screen.findByText('کتاب شبکه');
+    expect(screen.getAllByRole('button', { name: 'حذف' }).length).toBeGreaterThan(0);
+    unmount();
+    setAuthUser(authUser.student);
+    renderWithRouter(<Library />);
+    await screen.findByText('کتاب شبکه');
+    expect(screen.queryByRole('button', { name: 'حذف' })).not.toBeInTheDocument();
   });
 });

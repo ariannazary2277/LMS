@@ -161,6 +161,8 @@ export const downloadMaterial = (courseId, mid) =>
       responseType: 'blob',
     }),
   );
+export const deleteMaterial = (courseId, mid) =>
+  api.delete(`/api/courses/${courseId}/materials/${mid}/`).then(unwrap);
 
 // ---- Library ----
 export const listResources = (params) =>
@@ -175,6 +177,8 @@ export const createResource = (formData) =>
       headers: { 'Content-Type': 'multipart/form-data' },
     })
     .then(unwrap);
+export const deleteResource = (id) =>
+  api.delete(`/api/library/resources/${id}/`).then(unwrap);
 
 // ---- Exams ----
 export const listExams = (courseId) =>

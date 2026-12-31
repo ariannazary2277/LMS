@@ -68,8 +68,9 @@ class ResourceViewSet(viewsets.ModelViewSet):
 
     def perform_destroy(self, instance):
         self._require_owner_or_admin(instance)
-        instance.is_active = False
-        instance.save(update_fields=["is_active"])
+        # Real delete: files and moderation history cascade
+        # (on_delete=CASCADE), so nothing orphaned is left behind.
+        instance.delete()
 
     @action(detail=True, methods=["get"], url_path="download")
     def download(self, request, pk=None):

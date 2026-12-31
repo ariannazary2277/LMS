@@ -61,6 +61,16 @@ describe('Courses', () => {
     expect(screen.queryByRole('button', { name: 'درخواست دسترسی' })).not.toBeInTheDocument();
   });
 
+  it('hides the discoverable section for admins (they already see all courses)', async () => {
+    setAuthUser(authUser.admin);
+    mockListDiscoverable.mockClear();
+    renderWithRouter(<Courses />);
+    await screen.findByText('شبکه‌های کامپیوتری');
+    expect(screen.queryByText('کورس‌های دیگر — درخواست دسترسی')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'درخواست دسترسی' })).not.toBeInTheDocument();
+    expect(mockListDiscoverable).not.toHaveBeenCalled();
+  });
+
   it('professor can create a course', async () => {
     setAuthUser(authUser.professor);
     renderWithRouter(<Courses />);

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import Dashboard from './Dashboard.jsx';
 import { mockAuth, setAuthUser, authUser, paged, renderWithRouter } from '../test/test-utils.jsx';
 
@@ -10,6 +10,7 @@ const mockListResources = vi.fn();
 const mockListExams = vi.fn();
 const mockListRequests = vi.fn();
 const mockListRegistrations = vi.fn();
+const mockMarkNotificationRead = vi.fn();
 
 vi.mock('../auth.jsx', () => ({
   useAuth: () => mockAuth,
@@ -22,6 +23,7 @@ vi.mock('../api.js', () => ({
   listExams: (...a) => mockListExams(...a),
   listRequests: (...a) => mockListRequests(...a),
   listRegistrations: (...a) => mockListRegistrations(...a),
+  markNotificationRead: (...a) => mockMarkNotificationRead(...a),
   extractError: (err) => err?.message || 'خطایی رخ داد',
 }));
 
@@ -45,6 +47,26 @@ describe('Dashboard', () => {
     mockListExams.mockResolvedValue(paged([{ id: 1 }]));
     mockListRequests.mockResolvedValue(paged([]));
     mockListRegistrations.mockResolvedValue(paged([]));
+    mockMarkNotificationRead.mockResolvedValue({ id: 1, is_read: true });
+  });
+
+  it('clicking a notification preview marks it read and navigates to its link', async () => {
+    mockListNotifications.mockResolvedValue(paged([
+      { id: 1, title: 'محتوای جدید در کورس', message: 'متن ۱', is_read: false, link: '/courses/3', created_at: '2026-01-01T00:00:00Z' },
+    ]));
+    setAuthUser(authUser.student);
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/courses/:id" element={<div>صفحه کورس تست</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByText('محتوای جدید در کورس');
+    fireEvent.click(screen.getByText('محتوای جدید در کورس'));
+    await waitFor(() => expect(mockMarkNotificationRead).toHaveBeenCalledWith(1));
+    expect(await screen.findByText('صفحه کورس تست')).toBeInTheDocument();
   });
 
   it('greets the student and shows Persian-digit stat cards', async () => {
