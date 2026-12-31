@@ -17,6 +17,10 @@ def user_can_access_course(user, course):
     - Any other user needs an *approved* CourseMembership for the course.
       Guests only ever get access through an explicit (direct) grant or an
       approved request, exactly like students — they have no blanket access.
+    - A deactivated course (``is_active=False``) is closed to members:
+      it already disappears from their lists, and its content/exams must
+      not stay reachable by direct URL. Owner and admin keep access so
+      the course can be inspected and reactivated.
     """
     if not user or not user.is_authenticated:
         return False
@@ -24,6 +28,8 @@ def user_can_access_course(user, course):
         return True
     if user.role == "admin" or user.is_superuser:
         return True
+    if not course.is_active:
+        return False
     from courses.models import CourseMembership
 
     return CourseMembership.objects.filter(

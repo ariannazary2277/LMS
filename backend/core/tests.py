@@ -105,6 +105,17 @@ class AdminAndGuestPermissionTests(TestCase):
             user=self.student, course=self.course, status="rejected")
         self.assertFalse(user_can_access_course(self.student, self.course))
 
+    def test_inactive_course_blocks_member_but_not_owner_or_admin(self):
+        # Deactivation closes the course to members (content and exams
+        # both go through this helper); owner/admin oversight remains.
+        CourseMembership.objects.create(
+            user=self.student, course=self.course, status="approved")
+        self.course.is_active = False
+        self.course.save(update_fields=["is_active"])
+        self.assertFalse(user_can_access_course(self.student, self.course))
+        self.assertTrue(user_can_access_course(self.professor, self.course))
+        self.assertTrue(user_can_access_course(self.admin, self.course))
+
     def test_unauthenticated_user_cannot_access(self):
         from django.contrib.auth.models import AnonymousUser
         self.assertFalse(user_can_access_course(AnonymousUser(), self.course))
