@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import {
-  listCourses, listExams, listNotifications, listRegistrations, listRequests, listResources, extractError,
+  listCourses, listExams, listNotifications, listRegistrations, listRequests, listResources,
+  markNotificationRead, extractError,
 } from '../api.js';
+import { isSafeInternalLink } from '../utils/notificationLink.js';
 
 const ROLE_LABEL = { professor: 'استاد', student: 'دانشجو', guest: 'دانشجوی مهمان', admin: 'مدیر سامانه' };
 const CATEGORY_LABEL = { book: 'کتاب', article: 'مقاله', notes: 'جزوه', video: 'ویدیو', other: 'سایر' };
 
 export default function Dashboard() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [courses, setCourses] = useState([]);
   const [resources, setResources] = useState([]);
   const [notifications, setNotifications] = useState([]);
@@ -59,6 +62,20 @@ export default function Dashboard() {
   }, [user?.role, user?.id, user?.username]);
 
   if (loading) return <div className="loading">در حال بارگذاری…</div>;
+
+  // Same behaviour as the notifications page: clicking a preview item
+  // marks it read and opens the place the event happened.
+  async function onNotificationClick(n) {
+    if (!n.is_read) {
+      try {
+        await markNotificationRead(n.id);
+        setNotifications((list) => list.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
+      } catch (err) {
+        setError(extractError(err));
+      }
+    }
+    if (isSafeInternalLink(n.link)) navigate(n.link);
+  }
 
   const isProfessor = user?.role === 'professor';
   const isAdmin = user?.role === 'admin';
@@ -173,10 +190,16 @@ export default function Dashboard() {
         ) : (
           <div className="stack">
             {notifications.slice(0, 3).map((n) => (
-              <div className="row-card" key={n.id}>
+              <div
+                className="row-card"
+                key={n.id}
+                onClick={() => onNotificationClick(n)}
+                style={{ cursor: isSafeInternalLink(n.link) ? 'pointer' : 'default' }}
+              >
                 <strong>{n.title || ''}</strong>
                 <p className="muted">{n.message || ''}</p>
                 {n.created_at && <p className="meta-line">{new Date(n.created_at).toLocaleString('fa-IR')}</p>}
+                {isSafeInternalLink(n.link) && <span className="badge">مشاهده ‹</span>}
               </div>
             ))}
           </div>

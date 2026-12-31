@@ -268,7 +268,11 @@ class ExamViewSet(viewsets.ModelViewSet):
         attempt.save(update_fields=["total_score", "status"])
         notify_users([attempt.student], "نتیجه آزمون",
                      f"Your exam '{attempt.exam.title}' has been graded. Score: {total}.",
-                     link=f"/exams/{attempt.exam.id}/result")
+                     # No /exams/{id}/result frontend route exists: a re-visit
+                     # of /exams/{id}/take only shows the pre-start screen
+                     # (re-start is rejected as "already have an attempt"),
+                     # so send the student to the exams list instead.
+                     link="/exams")
         return Response(ExamAttemptSerializer(attempt).data)
 
 

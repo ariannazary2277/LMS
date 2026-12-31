@@ -510,8 +510,11 @@ class ExamGradeEdgeTests(TestCase):
     def test_grading_notifies_the_student(self):
         self._grade(self.professor, self.attempt.id,
                     [{"answer_id": self.desc_answer_id, "score": 4}])
-        self.assertTrue(Notification.objects.filter(
-            user=self.student, title__icontains="نتیجه").exists())
+        notification = Notification.objects.get(user=self.student, title__icontains="نتیجه")
+        # The link must be a real frontend route: /exams/{id}/result does
+        # not exist, and re-visiting /exams/{id}/take shows only the
+        # pre-start screen, so the notification goes to the exams list.
+        self.assertEqual(notification.link, "/exams")
 
 
 class NotificationEdgeTests(TestCase):
