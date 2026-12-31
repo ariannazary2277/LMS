@@ -162,6 +162,31 @@ class CourseDetailUpdateDeleteTests(TestCase):
         self._auth(self.professor)
         self.assertEqual(self.client.get("/api/courses/9999/").status_code, 404)
 
+    def test_detail_inactive_course_hidden_from_member(self):
+        # A deactivated course disappears from lists; the direct URL must
+        # not keep working for members either (404, as if it were gone).
+        # The owner professor and the admin keep read access so the
+        # course can be inspected / reactivated.
+        self.course.is_active = False
+        self.course.save(update_fields=["is_active"])
+        self._auth(self.student)
+        resp = self.client.get(f"/api/courses/{self.course.id}/")
+        self.assertEqual(resp.status_code, 404, resp.content)
+        for user in (self.professor, self.admin):
+            self._auth(user)
+            resp = self.client.get(f"/api/courses/{self.course.id}/")
+            self.assertEqual(resp.status_code, 200, (user.username, resp.content))
+
+    def test_materials_of_inactive_course_forbidden_for_member(self):
+        CourseMaterial.objects.create(
+            course=self.course, title="Notes", status="published",
+            created_by=self.professor)
+        self.course.is_active = False
+        self.course.save(update_fields=["is_active"])
+        self._auth(self.student)
+        resp = self.client.get(f"/api/courses/{self.course.id}/materials/")
+        self.assertEqual(resp.status_code, 403, resp.content)
+
     def test_update_by_owner_only(self):
         self._auth(self.professor)
         resp = self.client.patch(

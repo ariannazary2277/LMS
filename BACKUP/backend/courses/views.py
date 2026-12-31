@@ -6,7 +6,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -49,6 +49,14 @@ class CourseViewSet(viewsets.ModelViewSet):
         # queryset (so a non-member gets 403, not a misleading 404, and
         # a professor cannot touch another professor's course).
         course = _get_course_or_404(self.kwargs["pk"])
+        if self.action == "retrieve" and not course.is_active:
+            # Deactivated courses are hidden from members (404, like the
+            # list); only the owner professor and admins may still open
+            # one, e.g. to inspect or reactivate it.
+            user = self.request.user
+            if course.professor_id != user.id and user.role != "admin" \
+                    and not user.is_superuser:
+                raise NotFound("Course not found.")
         if self.action in ("update", "partial_update", "destroy"):
             _require_owner_professor(self.request, course)
         elif not user_can_access_course(self.request.user, course):
