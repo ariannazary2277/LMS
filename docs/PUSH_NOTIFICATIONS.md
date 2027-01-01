@@ -33,18 +33,22 @@ vapid --gen --applicationServerKey
 ```
 
 این دستور دو فایل `private_key.pem` و `public_key.pem` می‌سازد و کلید
-عمومی (Application Server Key) را هم چاپ می‌کند. محتویاتشان را در
-`backend/.env` بگذارید:
+عمومی (Application Server Key) را هم چاپ می‌کند. در `backend/.env`
+بگذارید:
 
 ```env
-WEBPUSH_VAPID_PUBLIC_KEY=<محتوای public_key.pem — یک خط base64url>
-WEBPUSH_VAPID_PRIVATE_KEY=<محتوای private_key.pem — یک خط base64url>
+WEBPUSH_VAPID_PRIVATE_KEY=private_key.pem
+WEBPUSH_VAPID_PUBLIC_KEY=<همان Application Server Key چاپ‌شده>
 WEBPUSH_VAPID_SUBJECT=mailto:noreply@lms.local
 ```
 
-فایل‌های `.pem` را بعد از برداشتن کلیدها پاک کنید و هرگز آن‌ها را
-کامیت نکنید. اگر کلیدها تنظیم نشده باشند، ارسال پوش بی‌صدا رد می‌شود
-(فقط یک خط در لاگ می‌نویسد) و اعلان‌های داخل سایت مثل قبل کار می‌کنند.
+یعنی برای کلید خصوصی کافی است مسیر فایل PEM داده شود (مسیر نسبی نسبت
+به پوشه `backend` فهمیده می‌شود)؛ به‌جای مسیر فایل، یک کلید خصوصی
+base64url با ۴۳ کاراکتر هم قابل‌قبول است. **محتوای فایل PEM را مستقیم
+در `.env` نچسبانید** — آن قالب برای این متغیر کار نمی‌کند. فایل
+`private_key.pem` را هرگز کامیت نکنید. اگر کلیدها تنظیم نشده باشند،
+ارسال پوش بی‌صدا رد می‌شود (فقط یک خط در لاگ می‌نویسد) و اعلان‌های
+داخل سایت مثل قبل کار می‌کنند.
 
 ## کجا کار می‌کند و کجا نه
 

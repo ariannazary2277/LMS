@@ -908,3 +908,34 @@ class WebPushTests(TestCase):
         mock_webpush.assert_not_called()
         self.assertTrue(Notification.objects.filter(
             user=self.student, title="آزمون جدید").exists())
+
+    @mock.patch("core.webpush.webpush")
+    def test_push_accepts_pem_file_path_as_private_key(self, mock_webpush):
+        # The documented setup points WEBPUSH_VAPID_PRIVATE_KEY at the PEM
+        # file produced by `vapid --gen`; pywebpush must accept that path.
+        import os
+        import tempfile
+
+        from py_vapid import Vapid
+
+        from core.webpush import send_exam_push
+
+        vapid = Vapid()
+        vapid.generate_keys()
+        with tempfile.NamedTemporaryFile(
+                suffix=".pem", delete=False, mode="w") as tmp:
+            vapid.save_key(tmp.name)
+            pem_path = tmp.name
+        try:
+            PushSubscription.objects.create(
+                user=self.student, endpoint=self.sub["endpoint"],
+                p256dh="p256dh-key", auth="auth-key")
+            with override_settings(
+                    WEBPUSH_VAPID_PUBLIC_KEY="test-public-key",
+                    WEBPUSH_VAPID_PRIVATE_KEY=pem_path):
+                sent = send_exam_push(
+                    [self.student], "آزمون جدید", "body", link="/exams")
+            self.assertEqual(sent, 1)
+            mock_webpush.assert_called_once()
+        finally:
+            os.unlink(pem_path)

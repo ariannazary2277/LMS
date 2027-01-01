@@ -371,8 +371,9 @@
 - `POST /api/push/unsubscribe/` — حذف اشتراک `{endpoint}`.
 
 کلید خصوصی VAPID در `backend/.env` است (`WEBPUSH_VAPID_PRIVATE_KEY`) و
-هرگز کامیت نمی‌شود؛ با `vapid --gen --applicationServerKey` ساخته
-می‌شود. پوش روی `localhost` و HTTPS کار می‌کند، روی HTTP ساده با آی‌پی
+هرگز کامیت نمی‌شود؛ ساده‌ترین حالت مسیر فایل `private_key.pem` است که
+با `vapid --gen --applicationServerKey` ساخته می‌شود (جزئیات در
+`docs/PUSH_NOTIFICATIONS.md`). پوش روی `localhost` و HTTPS کار می‌کند، روی HTTP ساده با آی‌پی
 شبکه محلی نه.
 
 ## ۶. پنل مدیر سامانه — `accounts` + `library` (UC-24 تا UC-26، UC-06/UC-07، UC-22/UC-23)
