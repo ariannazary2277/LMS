@@ -333,6 +333,8 @@ textarea { min-height: 0; }
   flex-shrink: 0; width: 0.5rem; height: 0.5rem; border-radius: var(--radius-pill);
   background: var(--warn);
 }
+/* نشان شمارش داخل صفحه‌ها (نه تب‌های ناوبری) */
+.badge-count { background: var(--warn); color: #fff; }
 
 /* --- جدول --- */
 .table-wrap { overflow-x: auto; }
