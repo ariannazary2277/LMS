@@ -191,29 +191,6 @@ if not DEBUG:
     SECURE_HSTS_PRELOAD = True
     X_FRAME_OPTIONS = "DENY"
 
-# Web Push (VAPID) for EXAM notifications only: when an exam is published
-# or graded, a system (OS/browser) notification is also sent to the users'
-# subscribed browsers. All other notifications stay in-app only. The
-# private key is never committed — set both variables in .env (see
-# backend/.env.example); when they are missing, push sending is a no-op
-# and only the in-app notifications are created.
-#
-# WEBPUSH_VAPID_PRIVATE_KEY accepts either form (pywebpush handles both):
-#   - a path to the PEM file, e.g. "private_key.pem" (relative paths are
-#     resolved against the backend directory) — the simplest setup: run
-#     `vapid --gen` inside backend/ and point the variable at the file;
-#   - a base64url-encoded raw private key (43 chars).
-# WEBPUSH_VAPID_PUBLIC_KEY is the base64url public key (87 chars) that
-# `vapid --gen --applicationServerKey` prints as "Application Server Key".
-WEBPUSH_VAPID_PUBLIC_KEY = os.environ.get("WEBPUSH_VAPID_PUBLIC_KEY", "")
-_vapid_private_key = os.environ.get("WEBPUSH_VAPID_PRIVATE_KEY", "")
-if _vapid_private_key and not os.path.isabs(_vapid_private_key):
-    _vapid_candidate = BASE_DIR / _vapid_private_key
-    if _vapid_candidate.is_file():
-        _vapid_private_key = str(_vapid_candidate)
-WEBPUSH_VAPID_PRIVATE_KEY = _vapid_private_key
-WEBPUSH_VAPID_SUBJECT = os.environ.get("WEBPUSH_VAPID_SUBJECT", "mailto:noreply@lms.local")
-
 # Email: only used for password reset in production. When not configured,
 # PasswordResetRequestView returns a demo_code (see accounts/views.py).
 EMAIL_BACKEND = os.environ.get(

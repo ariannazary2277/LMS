@@ -360,22 +360,6 @@
 - **پاسخ 200:** شیء اعلان با `is_read: true`.
 - **خطاها:** `403` اعلان متعلق به کاربر دیگری است؛ `404` یافت نشد.
 
-### اعلان سیستم (Web Push) — فقط برای آزمون‌ها
-
-جزئیات کامل در `docs/PUSH_NOTIFICATIONS.md`. خلاصه: کاربر از صفحه
-«اعلان‌ها» اعلان سیستم را فعال می‌کند؛ فقط انتشار آزمون جدید و ثبت
-نمره آزمون به سیستم کاربر می‌رسند، بقیه اعلان‌ها فقط داخل سایت‌اند.
-
-- `GET /api/push/vapid-key/` — کلید عمومی VAPID؛ اگر تنظیم نشده باشد `503`.
-- `POST /api/push/subscribe/` — ذخیره اشتراک `{endpoint, keys: {p256dh, auth}}`.
-- `POST /api/push/unsubscribe/` — حذف اشتراک `{endpoint}`.
-
-کلید خصوصی VAPID در `backend/.env` است (`WEBPUSH_VAPID_PRIVATE_KEY`) و
-هرگز کامیت نمی‌شود؛ ساده‌ترین حالت مسیر فایل `private_key.pem` است که
-با `vapid --gen --applicationServerKey` ساخته می‌شود (جزئیات در
-`docs/PUSH_NOTIFICATIONS.md`). پوش روی `localhost` و HTTPS کار می‌کند، روی HTTP ساده با آی‌پی
-شبکه محلی نه.
-
 ## ۶. پنل مدیر سامانه — `accounts` + `library` (UC-24 تا UC-26، UC-06/UC-07، UC-22/UC-23)
 
 همه مسیرهای این بخش فقط برای نقش **مدیر سامانه** (`role=admin` یا سوپریوزر جنگو)

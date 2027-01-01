@@ -117,31 +117,3 @@ class Notification(models.Model):
 
     def __str__(self):
         return f"{self.title} -> {self.user}"
-
-
-class PushSubscription(models.Model):
-    """A browser Web Push subscription for one user.
-
-    Only EXAM events are delivered as system (OS/browser) notifications;
-    every other event stays in-app only (see core/webpush.py). The
-    subscription keys come from the browser's PushManager; the VAPID
-    private key that signs the push is never stored here — it lives in
-    the WEBPUSH_VAPID_PRIVATE_KEY environment variable.
-    """
-
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="push_subscriptions"
-    )
-    endpoint = models.URLField(max_length=500)
-    p256dh = models.CharField(max_length=200)
-    auth = models.CharField(max_length=100)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        constraints = [
-            models.UniqueConstraint(fields=["user", "endpoint"], name="unique_push_subscription")
-        ]
-        ordering = ["-created_at"]
-
-    def __str__(self):
-        return f"push subscription for {self.user} ({self.endpoint[:60]})"
