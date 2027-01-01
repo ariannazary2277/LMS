@@ -1,17 +1,19 @@
 """Exam and notification views (proposal 3.5 / 5.3, complementary 4.1/4.2)."""
+from django.conf import settings
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status, viewsets
-from rest_framework.decorators import action
+from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from core.notifications import notify_users
 from core.permissions import user_can_access_course
+from core.webpush import send_exam_push
 from courses.models import Course
-from .models import Answer, Exam, ExamAttempt, Notification, Question
+from .models import Answer, Exam, ExamAttempt, Notification, PushSubscription, Question
 from .serializers import (
     ExamAttemptSerializer,
     ExamCreateSerializer,
@@ -119,6 +121,11 @@ class ExamViewSet(viewsets.ModelViewSet):
         notify_users(list(members), "آزمون جدید",
                      f"A new exam '{exam.title}' was published in {course.title}.",
                      link=f"/exams/{exam.id}/take")
+        # System notification (Web Push) — exam events only; every other
+        # event stays in-app only. In-app rows above are still created.
+        send_exam_push(list(members), "آزمون جدید",
+                       f"A new exam '{exam.title}' was published in {course.title}.",
+                       link=f"/exams/{exam.id}/take")
 
     def perform_update(self, serializer):
         exam = self.get_object()
@@ -273,6 +280,10 @@ class ExamViewSet(viewsets.ModelViewSet):
                      # (re-start is rejected as "already have an attempt"),
                      # so send the student to the exams list instead.
                      link="/exams")
+        # System notification (Web Push) — exam events only.
+        send_exam_push([attempt.student], "نتیجه آزمون",
+                       f"Your exam '{attempt.exam.title}' has been graded. Score: {total}.",
+                       link="/exams")
         return Response(ExamAttemptSerializer(attempt).data)
 
 
@@ -291,3 +302,55 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
         notification.is_read = True
         notification.save(update_fields=["is_read"])
         return Response(NotificationSerializer(notification).data)
+
+
+# -- Web Push subscriptions (exam events only) ------------------------------
+# The browser subscribes from the Notifications page; the VAPID public key
+# is served here so the private key never leaves the server. A user can
+# only manage their own subscriptions.
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def vapid_public_key(request):
+    """GET /api/push/vapid-key/ — the VAPID public key for subscribing."""
+    if not settings.WEBPUSH_VAPID_PUBLIC_KEY:
+        return Response(
+            {"detail": "Web Push is not configured on this server."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+    return Response({"public_key": settings.WEBPUSH_VAPID_PUBLIC_KEY})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def push_subscribe(request):
+    """POST /api/push/subscribe/ {endpoint, keys: {p256dh, auth}}.
+
+    Upserts the subscription for the logged-in user (re-subscribing from
+    the same browser updates the keys instead of duplicating the row).
+    """
+    endpoint = (request.data.get("endpoint") or "").strip()
+    keys = request.data.get("keys") or {}
+    p256dh = (keys.get("p256dh") or "").strip()
+    auth = (keys.get("auth") or "").strip()
+    if not endpoint or not p256dh or not auth:
+        return Response(
+            {"detail": "endpoint and keys.p256dh / keys.auth are required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    PushSubscription.objects.update_or_create(
+        user=request.user, endpoint=endpoint,
+        defaults={"p256dh": p256dh, "auth": auth},
+    )
+    return Response({"detail": "Push subscription saved."}, status=status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def push_unsubscribe(request):
+    """POST /api/push/unsubscribe/ {endpoint} — delete own subscription."""
+    endpoint = (request.data.get("endpoint") or "").strip()
+    if endpoint:
+        PushSubscription.objects.filter(user=request.user, endpoint=endpoint).delete()
+    return Response({"detail": "Push subscription removed."})

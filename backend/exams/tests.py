@@ -1,12 +1,13 @@
 from datetime import timedelta
+from unittest import mock
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from courses.models import Course, CourseMembership
-from .models import Exam, ExamAttempt, Question
+from .models import Exam, ExamAttempt, Notification, PushSubscription, Question
 
 User = get_user_model()
 
@@ -759,3 +760,151 @@ class EndToEndTests(TestCase):
         resp = self.client.get("/api/notifications/")
         titles = [n["title"] for n in resp.data["results"]]
         self.assertTrue(any("نتیجه" in t for t in titles), titles)
+
+
+class WebPushTests(TestCase):
+    """Web Push subscriptions + exam-only system notifications.
+
+    Only exam events (new published exam, grading result) trigger a push;
+    material / membership events create in-app rows only.
+    """
+
+    def setUp(self):
+        self.client = APIClient()
+        self.professor = User.objects.create_user(username="ostad1", password="x", role="professor")
+        self.student = User.objects.create_user(username="daneshjoo1", password="x", role="student")
+        self.other = User.objects.create_user(username="other", password="x", role="student")
+        self.course = Course.objects.create(title="Networks", professor=self.professor)
+        CourseMembership.objects.create(user=self.student, course=self.course, status="approved")
+        self.sub = {
+            "endpoint": "https://push.example.com/endpoint-1",
+            "keys": {"p256dh": "p256dh-key", "auth": "auth-key"},
+        }
+
+    def _subscribe(self, user, payload=None):
+        self.client.force_authenticate(user=user)
+        return self.client.post("/api/push/subscribe/", payload or self.sub, format="json")
+
+    def _create_published_exam(self):
+        self.client.force_authenticate(user=self.professor)
+        resp = self.client.post(
+            f"/api/courses/{self.course.id}/exams/",
+            {"title": "Quiz", "description": "", "is_published": True,
+             "questions": [{"text": "Q?", "qtype": "mcq", "options": ["x", "y"],
+                            "correct_option": 0, "points": 1}]},
+            format="json")
+        self.assertEqual(resp.status_code, 201, resp.content)
+        return resp.data["id"]
+
+    def test_subscribe_requires_auth(self):
+        resp = self.client.post("/api/push/subscribe/", self.sub, format="json")
+        self.assertIn(resp.status_code, (401, 403))
+
+    def test_subscribe_creates_and_duplicate_updates(self):
+        resp = self._subscribe(self.student)
+        self.assertEqual(resp.status_code, 201, resp.content)
+        self.assertEqual(PushSubscription.objects.filter(user=self.student).count(), 1)
+        # Re-subscribing from the same browser updates the keys, no duplicate.
+        resp = self._subscribe(self.student, {
+            "endpoint": self.sub["endpoint"],
+            "keys": {"p256dh": "new-p256dh", "auth": "new-auth"},
+        })
+        self.assertEqual(resp.status_code, 201, resp.content)
+        self.assertEqual(PushSubscription.objects.filter(user=self.student).count(), 1)
+        self.assertEqual(
+            PushSubscription.objects.get(user=self.student).p256dh, "new-p256dh")
+
+    def test_subscribe_requires_endpoint_and_keys(self):
+        resp = self._subscribe(self.student, {"endpoint": "", "keys": {}})
+        self.assertEqual(resp.status_code, 400)
+
+    def test_unsubscribe_removes_only_own_subscription(self):
+        self._subscribe(self.student)
+        self._subscribe(self.other, {
+            "endpoint": self.sub["endpoint"],
+            "keys": {"p256dh": "other-key", "auth": "other-auth"},
+        })
+        # The other student cannot delete the first student's subscription.
+        self.client.force_authenticate(user=self.other)
+        resp = self.client.post(
+            "/api/push/unsubscribe/", {"endpoint": self.sub["endpoint"]}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertTrue(PushSubscription.objects.filter(user=self.student).exists())
+        self.assertFalse(PushSubscription.objects.filter(user=self.other).exists())
+        # The owner can delete their own.
+        self.client.force_authenticate(user=self.student)
+        resp = self.client.post(
+            "/api/push/unsubscribe/", {"endpoint": self.sub["endpoint"]}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertFalse(PushSubscription.objects.filter(user=self.student).exists())
+
+    def test_vapid_key_endpoint(self):
+        self.client.force_authenticate(user=self.student)
+        resp = self.client.get("/api/push/vapid-key/")
+        self.assertEqual(resp.status_code, 503)  # not configured in tests
+        with override_settings(WEBPUSH_VAPID_PUBLIC_KEY="test-public-key"):
+            resp = self.client.get("/api/push/vapid-key/")
+            self.assertEqual(resp.status_code, 200, resp.content)
+            self.assertEqual(resp.data["public_key"], "test-public-key")
+
+    @mock.patch("core.webpush.webpush")
+    @override_settings(WEBPUSH_VAPID_PUBLIC_KEY="test-public-key",
+                         WEBPUSH_VAPID_PRIVATE_KEY="test-private-key")
+    def test_published_exam_triggers_push(self, mock_webpush):
+        self._subscribe(self.student)
+        exam_id = self._create_published_exam()
+        self.assertEqual(mock_webpush.call_count, 1)
+        payload = mock_webpush.call_args.kwargs["data"]
+        self.assertIn("آزمون جدید", payload)
+        self.assertIn(f"/exams/{exam_id}/take", payload)
+        # The in-app notification is still created as well.
+        self.assertTrue(Notification.objects.filter(
+            user=self.student, title="آزمون جدید").exists())
+
+    @mock.patch("core.webpush.webpush")
+    def test_material_publish_does_not_trigger_push(self, mock_webpush):
+        self._subscribe(self.student)
+        self.client.force_authenticate(user=self.professor)
+        resp = self.client.post(
+            f"/api/courses/{self.course.id}/materials/",
+            {"title": "New notes", "text": "", "status": "published"}, format="multipart")
+        self.assertEqual(resp.status_code, 201, resp.content)
+        mock_webpush.assert_not_called()
+        # But the in-app notification still exists.
+        self.assertTrue(Notification.objects.filter(
+            user=self.student, title__icontains="محتوای").exists())
+
+    @mock.patch("core.webpush.webpush")
+    @override_settings(WEBPUSH_VAPID_PUBLIC_KEY="test-public-key",
+                         WEBPUSH_VAPID_PRIVATE_KEY="test-private-key")
+    def test_grading_triggers_push(self, mock_webpush):
+        self._subscribe(self.student)
+        exam = Exam.objects.create(
+            course=self.course, title="Essay", is_published=True, created_by=self.professor)
+        question = Question.objects.create(
+            exam=exam, text="Explain", qtype="descriptive", points=5)
+        self.client.force_authenticate(user=self.student)
+        self.client.post(f"/api/exams/{exam.id}/start/", {}, format="json")
+        self.client.post(
+            f"/api/exams/{exam.id}/answer/",
+            {"question_id": question.id, "text": "Because..."}, format="json")
+        self.client.post(f"/api/exams/{exam.id}/submit/", {}, format="json")
+        attempt = ExamAttempt.objects.get(exam=exam, student=self.student)
+        answer_id = attempt.answers.get(question=question).id
+        mock_webpush.reset_mock()
+        self.client.force_authenticate(user=self.professor)
+        resp = self.client.post(
+            f"/api/exams/attempts/{attempt.id}/grade/",
+            {"answers": [{"answer_id": answer_id, "score": 4}]}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(mock_webpush.call_count, 1)
+        self.assertIn("نتیجه آزمون", mock_webpush.call_args.kwargs["data"])
+
+    @mock.patch("core.webpush.webpush")
+    def test_push_without_vapid_keys_is_a_noop(self, mock_webpush):
+        # No VAPID keys in the test settings: no push is attempted, but the
+        # exam is still created and the in-app notification still exists.
+        exam_id = self._create_published_exam()
+        mock_webpush.assert_not_called()
+        self.assertTrue(Notification.objects.filter(
+            user=self.student, title="آزمون جدید").exists())

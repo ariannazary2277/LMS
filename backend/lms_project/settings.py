@@ -191,6 +191,16 @@ if not DEBUG:
     SECURE_HSTS_PRELOAD = True
     X_FRAME_OPTIONS = "DENY"
 
+# Web Push (VAPID) for EXAM notifications only: when an exam is published
+# or graded, a system (OS/browser) notification is also sent to the users'
+# subscribed browsers. All other notifications stay in-app only. The
+# private key is never committed — set both variables in .env (see
+# backend/.env.example); when they are missing, push sending is a no-op
+# and only the in-app notifications are created.
+WEBPUSH_VAPID_PUBLIC_KEY = os.environ.get("WEBPUSH_VAPID_PUBLIC_KEY", "")
+WEBPUSH_VAPID_PRIVATE_KEY = os.environ.get("WEBPUSH_VAPID_PRIVATE_KEY", "")
+WEBPUSH_VAPID_SUBJECT = os.environ.get("WEBPUSH_VAPID_SUBJECT", "mailto:noreply@lms.local")
+
 # Email: only used for password reset in production. When not configured,
 # PasswordResetRequestView returns a demo_code (see accounts/views.py).
 EMAIL_BACKEND = os.environ.get(

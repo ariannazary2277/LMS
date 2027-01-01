@@ -204,6 +204,14 @@ export const listNotifications = () =>
 export const markNotificationRead = (id) =>
   api.post(`/api/notifications/${id}/read/`).then(unwrap);
 
+// ---- Web Push (exam events only) ----
+export const getVapidPublicKey = () =>
+  api.get('/api/push/vapid-key/').then(unwrap);
+export const subscribePush = (subscription) =>
+  api.post('/api/push/subscribe/', subscription).then(unwrap);
+export const unsubscribePush = (endpoint) =>
+  api.post('/api/push/unsubscribe/', { endpoint }).then(unwrap);
+
 // ---- System admin panel (UC-24/25/26, UC-06/07, UC-22/23) ----
 export const listAdminUsers = (params) =>
   api.get('/api/admin/users/', { params }).then(unwrap);

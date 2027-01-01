@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .views import ExamViewSet, NotificationViewSet
+from .views import ExamViewSet, NotificationViewSet, push_subscribe, push_unsubscribe, vapid_public_key
 
 exam_list = ExamViewSet.as_view({"get": "list", "post": "create"})
 exam_detail = ExamViewSet.as_view(
@@ -23,4 +23,8 @@ urlpatterns = [
     # Notifications (complementary, proposal 4.1).
     path("notifications/", NotificationViewSet.as_view({"get": "list"}), name="notification-list"),
     path("notifications/<int:pk>/read/", NotificationViewSet.as_view({"post": "mark_read"}), name="notification-read"),
+    # Web Push subscriptions — system notifications for EXAM events only.
+    path("push/vapid-key/", vapid_public_key, name="push-vapid-key"),
+    path("push/subscribe/", push_subscribe, name="push-subscribe"),
+    path("push/unsubscribe/", push_unsubscribe, name="push-unsubscribe"),
 ]
