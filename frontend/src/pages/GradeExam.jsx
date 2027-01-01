@@ -2,6 +2,15 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { listAttempts, gradeAttempt, extractError } from '../api.js';
 
+// Attempt status codes come back from the API in English; the table must
+// show the Persian label (same wording as the model's choices).
+const ATTEMPT_STATUS_LABEL = {
+  in_progress: 'در حال برگزاری',
+  submitted: 'ارسال‌شده',
+  waiting_grading: 'در انتظار تصحیح',
+  graded: 'تصحیح‌شده',
+};
+
 export default function GradeExam() {
   const { id } = useParams();
   const [attempts, setAttempts] = useState([]);
@@ -81,7 +90,7 @@ export default function GradeExam() {
             {attempts.map((a) => (
               <tr key={a.id}>
                 <td>{a.student?.full_name || a.student?.username || '—'}</td>
-                <td>{a.status || '—'}</td>
+                <td>{ATTEMPT_STATUS_LABEL[a.status] || a.status || '—'}</td>
                 <td>{a.total_score ?? '—'}</td>
                 <td>
                   <button className="btn small" onClick={() => openAttempt(a)}>

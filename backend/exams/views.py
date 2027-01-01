@@ -77,7 +77,7 @@ class ExamViewSet(viewsets.ModelViewSet):
                 return Exam.objects.filter(course=course)
             if user_can_access_course(user, course):
                 return Exam.objects.filter(course=course, is_published=True)
-            raise PermissionDenied("You do not have access to this course.")
+            raise PermissionDenied("به این دوره دسترسی ندارید.")
         # Detail routes (/api/exams/{id}/...): professor sees own courses'
         # exams; students/guests see published exams of allowed courses.
         if user.role == "professor":
@@ -95,15 +95,15 @@ class ExamViewSet(viewsets.ModelViewSet):
             return exam
         # Students may only touch published exams of courses they can access.
         if not exam.is_published or not user_can_access_course(user, exam.course):
-            raise PermissionDenied("You do not have access to this exam.")
+            raise PermissionDenied("به این آزمون دسترسی ندارید.")
         return exam
 
     def perform_create(self, serializer):
         course = self._course_from_url()
         if course is None:
-            raise PermissionDenied("Exams are created under a course.")
+            raise PermissionDenied("آزمون‌ها درون یک دوره ایجاد می‌شوند.")
         if not _is_professor_of_course(self.request.user, course):
-            raise PermissionDenied("Only the course professor may create exams.")
+            raise PermissionDenied("فقط استاد دوره می‌تواند آزمون ایجاد کند.")
         exam = serializer.save(course=course, created_by=self.request.user)
         if exam.is_published:
             self._notify_exam_published(exam)
@@ -117,13 +117,13 @@ class ExamViewSet(viewsets.ModelViewSet):
             course_memberships__status="approved",
         ).distinct()
         notify_users(list(members), "آزمون جدید",
-                     f"A new exam '{exam.title}' was published in {course.title}.",
+                     f"آزمون جدید «{exam.title}» در دوره «{course.title}» منتشر شد.",
                      link=f"/exams/{exam.id}/take")
 
     def perform_update(self, serializer):
         exam = self.get_object()
         if not _is_professor_of_course(self.request.user, exam.course):
-            raise PermissionDenied("Only the course professor may edit exams.")
+            raise PermissionDenied("فقط استاد دوره می‌تواند آزمون را ویرایش کند.")
         was_published = exam.is_published
         exam = serializer.save()
         # Notify only on the unpublished -> published transition, so
@@ -133,7 +133,7 @@ class ExamViewSet(viewsets.ModelViewSet):
 
     def perform_destroy(self, instance):
         if not _is_professor_of_course(self.request.user, instance.course):
-            raise PermissionDenied("Only the course professor may delete exams.")
+            raise PermissionDenied("فقط استاد دوره می‌تواند آزمون را حذف کند.")
         instance.delete()
 
     # -- student-facing exam flow -------------------------------------------
@@ -141,12 +141,12 @@ class ExamViewSet(viewsets.ModelViewSet):
     def start(self, request, pk=None):
         exam = self.get_object()
         if not exam.is_published:
-            return Response({"detail": "This exam is not published."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "این آزمون منتشر نشده است."}, status=status.HTTP_400_BAD_REQUEST)
         now = timezone.now()
         if exam.available_from and now < exam.available_from:
-            return Response({"detail": "This exam has not started yet."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "این آزمون هنوز شروع نشده است."}, status=status.HTTP_400_BAD_REQUEST)
         if exam.available_to and now > exam.available_to:
-            return Response({"detail": "This exam is no longer available."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "مهلت شرکت در این آزمون به پایان رسیده است."}, status=status.HTTP_400_BAD_REQUEST)
         existing = ExamAttempt.objects.filter(exam=exam, student=request.user).first()
         if existing is not None:
             if existing.status == ExamAttempt.Status.IN_PROGRESS and existing.is_past_deadline():
@@ -154,10 +154,10 @@ class ExamViewSet(viewsets.ModelViewSet):
                 # instead of leaving it stuck in progress forever.
                 _finalize_attempt(existing)
                 return Response(
-                    {"detail": "The exam time limit expired; your attempt was auto-submitted."},
+                    {"detail": "زمان آزمون به پایان رسید؛ پاسخ‌های شما به‌صورت خودکار ثبت شدند."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            return Response({"detail": "You already have an attempt for this exam."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "شما پیش‌تر در این آزمون شرکت کرده‌اید."}, status=status.HTTP_400_BAD_REQUEST)
         attempt = ExamAttempt.objects.create(exam=exam, student=request.user)
         data = ExamAttemptSerializer(attempt).data
         data["questions"] = QuestionPublicSerializer(exam.questions.all(), many=True).data
@@ -168,11 +168,11 @@ class ExamViewSet(viewsets.ModelViewSet):
         exam = self.get_object()
         attempt = get_object_or_404(ExamAttempt, exam=exam, student=request.user)
         if attempt.status != ExamAttempt.Status.IN_PROGRESS:
-            return Response({"detail": "This attempt has already been submitted."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "این تلاش پیش‌تر ثبت شده است."}, status=status.HTTP_400_BAD_REQUEST)
         if attempt.is_past_deadline():
             _finalize_attempt(attempt)
             return Response(
-                {"detail": "The exam time limit has expired; your attempt was auto-submitted."},
+                {"detail": "زمان آزمون به پایان رسید؛ پاسخ‌های شما به‌صورت خودکار ثبت شدند."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         question_id = request.data.get("question_id")
@@ -180,14 +180,14 @@ class ExamViewSet(viewsets.ModelViewSet):
         answer, _ = Answer.objects.get_or_create(attempt=attempt, question=question)
         if "selected_option" in request.data:
             if question.qtype != Question.QType.MCQ:
-                return Response({"detail": "This question has no options."}, status=status.HTTP_400_BAD_REQUEST)
+                return Response({"detail": "این پرسش گزینه‌ای ندارد."}, status=status.HTTP_400_BAD_REQUEST)
             try:
                 selected = int(request.data.get("selected_option"))
             except (TypeError, ValueError):
-                return Response({"detail": "selected_option must be an option index."}, status=status.HTTP_400_BAD_REQUEST)
+                return Response({"detail": "گزینه انتخاب‌شده باید شماره یکی از گزینه‌ها باشد."}, status=status.HTTP_400_BAD_REQUEST)
             options = question.options or []
             if not 0 <= selected < len(options):
-                return Response({"detail": "selected_option is out of range."}, status=status.HTTP_400_BAD_REQUEST)
+                return Response({"detail": "گزینه انتخاب‌شده خارج از بازه مجاز است."}, status=status.HTTP_400_BAD_REQUEST)
             answer.selected_option = selected
         if "text" in request.data:
             answer.text = request.data.get("text") or ""
@@ -200,7 +200,7 @@ class ExamViewSet(viewsets.ModelViewSet):
         exam = self.get_object()
         attempt = get_object_or_404(ExamAttempt, exam=exam, student=request.user)
         if attempt.status != ExamAttempt.Status.IN_PROGRESS:
-            return Response({"detail": "This attempt has already been submitted."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "این تلاش پیش‌تر ثبت شده است."}, status=status.HTTP_400_BAD_REQUEST)
         # Auto-grade the MCQ answers and close the attempt (also the
         # auto-submit path when the time limit has already expired).
         _finalize_attempt(attempt)
@@ -210,17 +210,17 @@ class ExamViewSet(viewsets.ModelViewSet):
     def result(self, request, pk=None):
         exam = self.get_object()
         if not exam.show_result:
-            return Response({"detail": "Results are not shown for this exam."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"detail": "نتیجه این آزمون نمایش داده نمی‌شود."}, status=status.HTTP_403_FORBIDDEN)
         attempt = get_object_or_404(ExamAttempt, exam=exam, student=request.user)
         if attempt.status not in (ExamAttempt.Status.WAITING_GRADING, ExamAttempt.Status.GRADED):
-            return Response({"detail": "This exam has not been submitted yet."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"detail": "این آزمون هنوز ثبت نشده است."}, status=status.HTTP_403_FORBIDDEN)
         return Response(ExamAttemptSerializer(attempt).data)
 
     @action(detail=True, methods=["get"], url_path="attempts")
     def attempts(self, request, pk=None):
         exam = self.get_object()
         if not _is_professor_of_course(request.user, exam.course):
-            raise PermissionDenied("Only the course professor may list attempts.")
+            raise PermissionDenied("فقط استاد دوره می‌تواند تلاش‌ها را مشاهده کند.")
         qs = exam.attempts.all().order_by("-started_at")
         page = self.paginate_queryset(qs)
         if page is not None:
@@ -236,27 +236,27 @@ class ExamViewSet(viewsets.ModelViewSet):
         """
         attempt = get_object_or_404(ExamAttempt, pk=pk)
         if not _is_professor_of_course(request.user, attempt.exam.course):
-            raise PermissionDenied("Only the course professor may grade attempts.")
+            raise PermissionDenied("فقط استاد دوره می‌تواند تلاش‌ها را تصحیح کند.")
         if attempt.status == ExamAttempt.Status.IN_PROGRESS:
-            return Response({"detail": "This attempt has not been submitted yet."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "این تلاش هنوز ثبت نشده است."}, status=status.HTTP_400_BAD_REQUEST)
         items = request.data.get("answers", [])
         if not isinstance(items, list):
-            return Response({"detail": "answers must be a list."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "پاسخ‌ها باید به‌صورت فهرست ارسال شوند."}, status=status.HTTP_400_BAD_REQUEST)
         for item in items:
             if not isinstance(item, dict):
-                return Response({"detail": "Each answer must be an object."}, status=status.HTTP_400_BAD_REQUEST)
+                return Response({"detail": "هر پاسخ باید یک مورد معتبر باشد."}, status=status.HTTP_400_BAD_REQUEST)
             try:
                 answer_id = int(item.get("answer_id"))
             except (TypeError, ValueError):
-                return Response({"detail": "answer_id must be an integer."}, status=status.HTTP_400_BAD_REQUEST)
+                return Response({"detail": "شناسه پاسخ باید عدد صحیح باشد."}, status=status.HTTP_400_BAD_REQUEST)
             answer = get_object_or_404(Answer, pk=answer_id, attempt=attempt)
             try:
                 score = float(item.get("score"))
             except (TypeError, ValueError):
-                return Response({"detail": "score must be a number."}, status=status.HTTP_400_BAD_REQUEST)
+                return Response({"detail": "نمره باید عدد باشد."}, status=status.HTTP_400_BAD_REQUEST)
             if score < 0 or score > answer.question.points:
                 return Response(
-                    {"detail": f"score must be between 0 and {answer.question.points}."},
+                    {"detail": f"نمره باید بین صفر تا {answer.question.points} باشد."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             answer.score = score
@@ -267,7 +267,7 @@ class ExamViewSet(viewsets.ModelViewSet):
         attempt.status = ExamAttempt.Status.GRADED
         attempt.save(update_fields=["total_score", "status"])
         notify_users([attempt.student], "نتیجه آزمون",
-                     f"Your exam '{attempt.exam.title}' has been graded. Score: {total}.",
+                     f"آزمون «{attempt.exam.title}» تصحیح شد. نمره شما: {total}.",
                      # No /exams/{id}/result frontend route exists: a re-visit
                      # of /exams/{id}/take only shows the pre-start screen
                      # (re-start is rejected as "already have an attempt"),

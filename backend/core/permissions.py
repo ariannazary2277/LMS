@@ -40,7 +40,7 @@ def user_can_access_course(user, course):
 class IsAdmin(BasePermission):
     """Only users whose role is system admin (or Django superusers)."""
 
-    message = "Only system admins may perform this action."
+    message = "فقط مدیر سامانه می‌تواند این کار را انجام دهد."
 
     def has_permission(self, request, view):
         return bool(
@@ -53,7 +53,7 @@ class IsAdmin(BasePermission):
 class IsProfessor(BasePermission):
     """Only users whose role is professor."""
 
-    message = "Only professors may perform this action."
+    message = "فقط اساتید می‌توانند این کار را انجام دهند."
 
     def has_permission(self, request, view):
         return bool(
@@ -64,7 +64,7 @@ class IsProfessor(BasePermission):
 class IsStudentOrGuest(BasePermission):
     """Only students and guest students."""
 
-    message = "Only students may perform this action."
+    message = "فقط دانشجویان می‌توانند این کار را انجام دهند."
 
     def has_permission(self, request, view):
         return bool(
@@ -81,7 +81,7 @@ class IsCourseMemberOrProfessor(BasePermission):
     attribute (e.g. CourseMaterial / Exam).
     """
 
-    message = "You do not have access to this course."
+    message = "به این دوره دسترسی ندارید."
 
     def has_object_permission(self, request, view, obj):
         course = getattr(obj, "course", obj)

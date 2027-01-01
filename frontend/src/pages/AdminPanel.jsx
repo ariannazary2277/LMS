@@ -20,6 +20,7 @@ const ROLE_LABEL = {
   admin: 'مدیر سامانه',
 };
 const STATUS_LABEL = { pending: 'در انتظار بررسی', approved: 'تأییدشده', rejected: 'ردشده' };
+const CATEGORY_LABEL = { book: 'کتاب', article: 'مقاله', notes: 'جزوه', video: 'ویدیو', other: 'سایر' };
 
 const TABS = [
   { key: 'users', label: 'کاربران' },
@@ -273,7 +274,7 @@ export default function AdminPanel() {
                   <tr key={r.id}>
                     <td>{r.title}</td>
                     <td>{r.author || '—'}</td>
-                    <td>{r.category}</td>
+                    <td>{CATEGORY_LABEL[r.category] || r.category || '—'}</td>
                     <td>{STATUS_LABEL[r.status] || r.status}</td>
                     <td>
                       {r.status === 'pending' && (

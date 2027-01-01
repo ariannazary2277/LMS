@@ -67,7 +67,7 @@ export default function Requests() {
             <article className="row-card" key={`${r.course.id}-${r.id}`}>
               <h3>{r.user?.full_name || r.user?.username || r.user}</h3>
               <p className="muted">
-                درخواست عضویت در کورس <Link to={`/courses/${r.course.id}`}>{r.course.title}</Link>
+                درخواست عضویت در دوره <Link to={`/courses/${r.course.id}`}>{r.course.title}</Link>
                 {r.requested_at ? ` · ${new Date(r.requested_at).toLocaleString('fa-IR')}` : ''}
               </p>
               <div className="card-actions">

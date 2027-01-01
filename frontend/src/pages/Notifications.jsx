@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { listNotifications, markNotificationRead, extractError } from '../api.js';
 import { isSafeInternalLink } from '../utils/notificationLink.js';
+import { dispatchNotificationsRead } from '../utils/notificationEvents.js';
 
 export default function Notifications() {
   const navigate = useNavigate();
@@ -24,6 +25,8 @@ export default function Notifications() {
     try {
       await markNotificationRead(n.id);
       setNotifications((list) => list.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
+      // Tell Layout to refresh its unread badge right away.
+      dispatchNotificationsRead();
     } catch (err) {
       setError(extractError(err));
     }

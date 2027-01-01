@@ -105,24 +105,24 @@ class PasswordResetRequestView(APIView):
             user = User.objects.get(username=username)
         except User.DoesNotExist:
             # Do not reveal whether the username exists.
-            return Response({"detail": "If the username exists, a reset code was issued."})
+            return Response({"detail": "اگر نام کاربری وجود داشته باشد، کد بازیابی صادر شد."})
         code_obj = ResetCode.create_for_user(user)
         if EMAIL_CONFIGURED:
             # Production path: send by e-mail (console backend in dev).
             from django.core.mail import send_mail
 
             send_mail(
-                "LMS password reset code",
-                f"Your password reset code is: {code_obj.code}\n"
-                "It is valid for 15 minutes.",
+                "کد بازیابی رمز عبور سامانه آموزش",
+                f"کد بازیابی رمز عبور شما: {code_obj.code}\n"
+                "این کد ۱۵ دقیقه معتبر است.",
                 settings.DEFAULT_FROM_EMAIL,
                 [user.email] if user.email else [],
                 fail_silently=True,
             )
-            return Response({"detail": "If the username exists, a reset code was sent."})
+            return Response({"detail": "اگر نام کاربری وجود داشته باشد، کد بازیابی ارسال شد."})
         return Response(
             {
-                "detail": "Reset code created (email not configured; demo mode).",
+                "detail": "کد بازیابی ایجاد شد.",
                 "demo_code": code_obj.code,
             }
         )
@@ -142,19 +142,19 @@ class PasswordResetConfirmView(APIView):
         try:
             user = User.objects.get(username=data["username"])
         except User.DoesNotExist:
-            return Response({"detail": "Invalid username or code."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "نام کاربری یا کد نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
         code_obj = (
             ResetCode.objects.filter(user=user, code=data["code"], used=False)
             .order_by("-created_at")
             .first()
         )
         if code_obj is None or not code_obj.is_valid():
-            return Response({"detail": "Invalid or expired code."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "کد نامعتبر است یا منقضی شده است."}, status=status.HTTP_400_BAD_REQUEST)
         user.set_password(data["new_password"])
         user.save()
         code_obj.used = True
         code_obj.save(update_fields=["used"])
-        return Response({"detail": "Password has been reset."})
+        return Response({"detail": "رمز عبور تغییر کرد."})
 
 
 class LogoutView(APIView):
@@ -163,10 +163,10 @@ class LogoutView(APIView):
     def post(self, request):
         refresh = request.data.get("refresh")
         if not refresh:
-            return Response({"detail": "refresh token is required."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "توکن تازه‌سازی الزامی است."}, status=status.HTTP_400_BAD_REQUEST)
         try:
             token = RefreshToken(refresh)
             token.blacklist()
         except Exception:
-            return Response({"detail": "Invalid refresh token."}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({"detail": "Logged out."}, status=status.HTTP_205_RESET_CONTENT)
+            return Response({"detail": "توکن تازه‌سازی نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"detail": "از حساب خارج شدید."}, status=status.HTTP_205_RESET_CONTENT)

@@ -11,10 +11,10 @@ def validate_uploaded_file(uploaded_file):
     ext = uploaded_file.name.rsplit(".", 1)[-1].lower() if "." in uploaded_file.name else ""
     if ext not in ALLOWED_EXTENSIONS:
         raise serializers.ValidationError(
-            f"File type '.{ext}' is not allowed. Allowed: {', '.join(sorted(ALLOWED_EXTENSIONS))}."
+            f"نوع فایل «.{ext}» مجاز نیست. انواع مجاز: {', '.join(sorted(ALLOWED_EXTENSIONS))}."
         )
     if uploaded_file.size > MAX_FILE_SIZE:
-        raise serializers.ValidationError("File size exceeds the 20 MB limit.")
+        raise serializers.ValidationError("حجم فایل از حد مجاز ۲۰ مگابایت بیشتر است.")
     return uploaded_file
 
 

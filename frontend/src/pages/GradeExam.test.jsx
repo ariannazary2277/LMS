@@ -51,7 +51,24 @@ describe('GradeExam', () => {
   it('lists attempts with student name and score', async () => {
     renderGrade();
     expect(await screen.findByText('دانشجو یک')).toBeInTheDocument();
-    expect(screen.getByText('waiting_grading')).toBeInTheDocument();
+    // The API returns the status code; the table shows its Persian label.
+    expect(screen.getByText('در انتظار تصحیح')).toBeInTheDocument();
+    expect(screen.queryByText('waiting_grading')).not.toBeInTheDocument();
+  });
+
+  it('shows Persian labels for every attempt status', async () => {
+    mockListAttempts.mockResolvedValue(paged([
+      { id: 11, student: { full_name: 'الف' }, status: 'in_progress', total_score: null, answers: [] },
+      { id: 12, student: { full_name: 'ب' }, status: 'submitted', total_score: null, answers: [] },
+      { id: 13, student: { full_name: 'ج' }, status: 'graded', total_score: 5, answers: [] },
+    ]));
+    renderGrade();
+    expect(await screen.findByText('در حال برگزاری')).toBeInTheDocument();
+    expect(screen.getByText('ارسال‌شده')).toBeInTheDocument();
+    expect(screen.getByText('تصحیح‌شده')).toBeInTheDocument();
+    expect(screen.queryByText('in_progress')).not.toBeInTheDocument();
+    expect(screen.queryByText('submitted')).not.toBeInTheDocument();
+    expect(screen.queryByText('graded')).not.toBeInTheDocument();
   });
 
   it('opens an attempt, shows the descriptive answer and grades it', async () => {

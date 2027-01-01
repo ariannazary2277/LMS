@@ -1,9 +1,13 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { updateProfile, extractError } from '../api.js';
 
+const ROLE_LABEL = { professor: 'استاد', student: 'دانشجو', guest: 'دانشجوی مهمان', admin: 'مدیر سامانه' };
+
 export default function Profile() {
-  const { user, setUser } = useAuth();
+  const { user, setUser, logout } = useAuth();
+  const navigate = useNavigate();
   const [fullName, setFullName] = useState(user?.full_name || '');
   const [email, setEmail] = useState(user?.email || '');
   const [studentNumber, setStudentNumber] = useState(user?.student_number || '');
@@ -29,6 +33,11 @@ export default function Profile() {
     }
   }
 
+  async function onLogout() {
+    await logout();
+    navigate('/login');
+  }
+
   return (
     <div>
       <div className="page-head"><h1 className="page-title">پروفایل من</h1></div>
@@ -36,7 +45,7 @@ export default function Profile() {
       {message && <div className="alert success">{message}</div>}
       <section className="form-card">
         <p>نام کاربری: <strong>{user?.username}</strong></p>
-        <p>نقش: <strong>{user?.role}</strong></p>
+        <p>نقش: <strong>{ROLE_LABEL[user?.role] || user?.role}</strong></p>
         <form onSubmit={onSubmit}>
           <div className="form-grid">
           <label>
@@ -59,6 +68,9 @@ export default function Profile() {
           <button className="btn primary" type="submit">ذخیره تغییرات</button>
         </form>
       </section>
+      <div style={{ marginTop: '1.5rem' }}>
+        <button className="btn danger" type="button" onClick={onLogout}>خروج از حساب</button>
+      </div>
     </div>
   );
 }

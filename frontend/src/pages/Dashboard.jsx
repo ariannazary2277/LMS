@@ -6,6 +6,7 @@ import {
   markNotificationRead, extractError,
 } from '../api.js';
 import { isSafeInternalLink } from '../utils/notificationLink.js';
+import { dispatchNotificationsRead } from '../utils/notificationEvents.js';
 
 const ROLE_LABEL = { professor: 'استاد', student: 'دانشجو', guest: 'دانشجوی مهمان', admin: 'مدیر سامانه' };
 const CATEGORY_LABEL = { book: 'کتاب', article: 'مقاله', notes: 'جزوه', video: 'ویدیو', other: 'سایر' };
@@ -70,6 +71,8 @@ export default function Dashboard() {
       try {
         await markNotificationRead(n.id);
         setNotifications((list) => list.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
+        // Tell Layout to refresh its unread badge right away.
+        dispatchNotificationsRead();
       } catch (err) {
         setError(extractError(err));
       }
@@ -96,7 +99,7 @@ export default function Dashboard() {
       <div className="stats-grid">
         <Link className="stat-card" to="/courses">
           <div className="stat-num">{courses.length.toLocaleString('fa-IR')}</div>
-          <div className="stat-label">{isProfessor ? 'کورس‌های من' : 'کورس‌های مجاز من'}</div>
+          <div className="stat-label">{isProfessor ? 'دوره‌های من' : 'دوره‌های مجاز من'}</div>
         </Link>
         {user?.role !== 'guest' && (
           <Link className="stat-card" to="/library">
@@ -129,18 +132,18 @@ export default function Dashboard() {
             <h2 className="section-title">کار در انتظار شما</h2>
             <Link to="/requests">مشاهده درخواست‌ها</Link>
           </div>
-          <p className="muted">{pendingRequests.toLocaleString('fa-IR')} درخواست عضویت در کورس‌های شما در انتظار بررسی است.</p>
+          <p className="muted">{pendingRequests.toLocaleString('fa-IR')} درخواست عضویت در دوره‌های شما در انتظار بررسی است.</p>
         </section>
       )}
 
       <section>
         <div className="section-head">
-          <h2 className="section-title">{isProfessor ? 'دوره‌های من' : 'کورس‌های من'}</h2>
+          <h2 className="section-title">{isProfessor ? 'دوره‌های من' : 'دوره‌های من'}</h2>
           <Link to="/courses">همه دوره‌ها</Link>
         </div>
         {courses.length === 0 ? (
           <div className="empty-state">
-            {isProfessor ? 'هنوز کورسی نساخته‌اید.' : 'هنوز به هیچ کورسی دسترسی ندارید؛ از صفحه دوره‌ها درخواست دسترسی ثبت کنید.'}
+            {isProfessor ? 'هنوز دوره‌ای نساخته‌اید.' : 'هنوز به هیچ دوره‌ای دسترسی ندارید؛ از صفحه دوره‌ها درخواست دسترسی ثبت کنید.'}
           </div>
         ) : (
           <div className="grid-2">
@@ -150,7 +153,7 @@ export default function Dashboard() {
                 <p className="muted clamp-2">{c.description || 'بدون توضیح'}</p>
                 <p className="meta-line">استاد: {c.professor?.full_name || c.professor?.username || '—'}</p>
                 <div className="card-actions">
-                  <Link className="btn primary small" to={`/courses/${c.id}`}>مشاهده کورس</Link>
+                  <Link className="btn primary small" to={`/courses/${c.id}`}>مشاهده دوره</Link>
                 </div>
               </article>
             ))}

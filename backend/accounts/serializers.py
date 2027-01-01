@@ -19,10 +19,10 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     def validate_role(self, value):
         if value not in dict(User.Role.choices):
-            raise serializers.ValidationError("Invalid role.")
+            raise serializers.ValidationError("نقش نامعتبر است.")
         if value == User.Role.ADMIN:
             # Nobody may self-register as system admin (UC-24).
-            raise serializers.ValidationError("Cannot self-register as system admin.")
+            raise serializers.ValidationError("ثبت‌نام به‌عنوان مدیر سامانه امکان‌پذیر نیست.")
         return value
 
     def validate_password(self, value):

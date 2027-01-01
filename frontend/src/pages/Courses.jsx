@@ -46,14 +46,14 @@ export default function Courses() {
     setError('');
     setMessage('');
     if (!title.trim()) {
-      setError('عنوان کورس الزامی است.');
+      setError('عنوان دوره الزامی است.');
       return;
     }
     try {
       await createCourse({ title: title.trim(), description });
       setTitle('');
       setDescription('');
-      setMessage('کورس با موفقیت ایجاد شد.');
+      setMessage('دوره با موفقیت ایجاد شد.');
       load();
     } catch (err) {
       setError(extractError(err));
@@ -89,7 +89,7 @@ export default function Courses() {
           <span className="search-icon"><SearchIcon /></span>
           <input
             className="search-input"
-            placeholder="جست‌وجوی کورس…"
+            placeholder="جست‌وجوی دوره…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -98,27 +98,27 @@ export default function Courses() {
 
       {isProfessor && (
         <section className="form-card">
-          <h3>ایجاد کورس جدید</h3>
+          <h3>ایجاد دوره جدید</h3>
           <form onSubmit={onCreate}>
             <label>
-              <span>عنوان کورس</span>
+              <span>عنوان دوره</span>
               <input value={title} onChange={(e) => setTitle(e.target.value)} />
             </label>
             <label>
               <span>توضیحات</span>
               <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
             </label>
-            <button className="btn primary" type="submit">ایجاد کورس</button>
+            <button className="btn primary" type="submit">ایجاد دوره</button>
           </form>
         </section>
       )}
 
       <p className="muted">
-        فهرست زیر فقط شامل کورس‌هایی است که به آن‌ها دسترسی دارید
-        {isProfessor ? ' (کورس‌های خودتان)' : ''}.
+        فهرست زیر فقط شامل دوره‌هایی است که به آن‌ها دسترسی دارید
+        {isProfessor ? ' (دوره‌های خودتان)' : ''}.
       </p>
       {visibleCourses.length === 0 ? (
-        <div className="empty-state">کورسی یافت نشد.</div>
+        <div className="empty-state">دوره‌ای یافت نشد.</div>
       ) : (
         <div className="grid">
           {visibleCourses.map((c) => (
@@ -130,7 +130,7 @@ export default function Courses() {
               <p className="muted clamp-2">{c.description || 'بدون توضیح'}</p>
               <p className="meta-line">استاد: {c.professor?.full_name || c.professor?.username || '—'}</p>
               <div className="card-actions">
-                <Link className="btn primary small" to={`/courses/${c.id}`}>مشاهده کورس</Link>
+                <Link className="btn primary small" to={`/courses/${c.id}`}>مشاهده دوره</Link>
               </div>
             </article>
           ))}
@@ -140,10 +140,10 @@ export default function Courses() {
       {!isProfessor && !isAdmin && visibleDiscoverable.length > 0 && (
         <>
           <div className="section-head" style={{ marginTop: '1.5rem' }}>
-            <h2 className="section-title">کورس‌های دیگر — درخواست دسترسی</h2>
+            <h2 className="section-title">دوره‌های دیگر — درخواست دسترسی</h2>
           </div>
           <p className="muted">
-            این کورس‌ها را هنوز ندارید؛ با درخواست دسترسی، پس از تایید استاد به
+            این دوره‌ها را هنوز ندارید؛ با درخواست دسترسی، پس از تایید استاد به
             آن‌ها اضافه می‌شوید.
           </p>
           <div className="grid">

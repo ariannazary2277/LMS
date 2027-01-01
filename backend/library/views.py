@@ -55,7 +55,7 @@ class ResourceViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         user = self.request.user
         if user.role == "admin":
-            raise PermissionDenied("Admins manage library resources; they do not upload them.")
+            raise PermissionDenied("مدیر سامانه منابع کتابخانه را مدیریت می‌کند و خودش منبع بارگذاری نمی‌کند.")
         if user.role == "professor":
             # A professor's upload is published immediately — no admin
             # approval is needed.
@@ -71,7 +71,7 @@ class ResourceViewSet(viewsets.ModelViewSet):
         if self.request.user.role == "admin":
             return
         if instance.uploaded_by_id != self.request.user.id:
-            raise PermissionDenied("Only the user who uploaded this resource (or an admin) may change it.")
+            raise PermissionDenied("فقط کاربری که این منبع را بارگذاری کرده است (یا مدیر سامانه) می‌تواند آن را تغییر دهد.")
 
     def perform_update(self, serializer):
         self._require_owner_or_admin(serializer.instance)
@@ -90,11 +90,11 @@ class ResourceViewSet(viewsets.ModelViewSet):
         )
         primary = resource.files.filter(is_primary=True).first() or resource.files.first()
         if primary is None or not primary.file:
-            return Response({"detail": "No file attached to this resource."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"detail": "فایلی به این منبع پیوست نشده است."}, status=status.HTTP_404_NOT_FOUND)
         try:
             file_handle = primary.file.open("rb")
         except FileNotFoundError:
-            return Response({"detail": "The attached file is missing from storage."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"detail": "فایل پیوست‌شده در فضای ذخیره‌سازی یافت نشد."}, status=status.HTTP_404_NOT_FOUND)
         return FileResponse(
             file_handle,
             as_attachment=True,

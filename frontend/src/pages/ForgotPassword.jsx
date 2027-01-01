@@ -74,7 +74,7 @@ export default function ForgotPassword() {
           <>
             {demoCode && (
               <div className="demo-box">
-                <strong>کد آزمایشی (دمو):</strong> <code dir="ltr">{demoCode}</code>
+                <strong>کد آزمایشی:</strong> <code dir="ltr">{demoCode}</code>
                 <p className="muted">در محیط واقعی این کد از طریق پیامک یا ایمیل ارسال می‌شود.</p>
               </div>
             )}

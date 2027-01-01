@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { listNotifications, markNotificationRead, extractError } from '../api.js';
+import { dispatchNotificationsRead } from '../utils/notificationEvents.js';
 
 export default function NotificationBell() {
   const [notifications, setNotifications] = useState([]);
@@ -32,6 +33,8 @@ export default function NotificationBell() {
       setNotifications((list) =>
         list.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)),
       );
+      // Tell Layout to refresh its unread badge right away.
+      dispatchNotificationsRead();
     } catch (err) {
       setError(extractError(err));
     }

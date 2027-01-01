@@ -28,7 +28,7 @@ vi.mock('../api.js', () => ({
 }));
 
 function course(id) {
-  return { id, title: `کورس ${id}`, description: 'توضیح', professor: { id: 2, username: 'ostad1', full_name: 'استاد یک' }, is_active: true };
+  return { id, title: `دوره ${id}`, description: 'توضیح', professor: { id: 2, username: 'ostad1', full_name: 'استاد یک' }, is_active: true };
 }
 function resource(id) {
   return { id, title: `منبع ${id}`, author: 'نویسنده', category: 'book', description: 'توضیح' };
@@ -52,21 +52,21 @@ describe('Dashboard', () => {
 
   it('clicking a notification preview marks it read and navigates to its link', async () => {
     mockListNotifications.mockResolvedValue(paged([
-      { id: 1, title: 'محتوای جدید در کورس', message: 'متن ۱', is_read: false, link: '/courses/3', created_at: '2026-01-01T00:00:00Z' },
+      { id: 1, title: 'محتوای جدید در دوره', message: 'متن ۱', is_read: false, link: '/courses/3', created_at: '2026-01-01T00:00:00Z' },
     ]));
     setAuthUser(authUser.student);
     render(
       <MemoryRouter initialEntries={['/']}>
         <Routes>
           <Route path="/" element={<Dashboard />} />
-          <Route path="/courses/:id" element={<div>صفحه کورس تست</div>} />
+          <Route path="/courses/:id" element={<div>صفحه دوره تست</div>} />
         </Routes>
       </MemoryRouter>,
     );
-    await screen.findByText('محتوای جدید در کورس');
-    fireEvent.click(screen.getByText('محتوای جدید در کورس'));
+    await screen.findByText('محتوای جدید در دوره');
+    fireEvent.click(screen.getByText('محتوای جدید در دوره'));
     await waitFor(() => expect(mockMarkNotificationRead).toHaveBeenCalledWith(1));
-    expect(await screen.findByText('صفحه کورس تست')).toBeInTheDocument();
+    expect(await screen.findByText('صفحه دوره تست')).toBeInTheDocument();
   });
 
   it('greets the student and shows Persian-digit stat cards', async () => {
@@ -74,7 +74,7 @@ describe('Dashboard', () => {
     renderWithRouter(<Dashboard />);
     expect(await screen.findByText('سلام، دانشجو یک')).toBeInTheDocument();
     expect(screen.getByText('داشبورد دانشجو', { exact: false })).toBeInTheDocument();
-    expect(screen.getByText('کورس‌های مجاز من')).toBeInTheDocument();
+    expect(screen.getByText('دوره‌های مجاز من')).toBeInTheDocument();
     expect(screen.getByText('منابع کتابخانه')).toBeInTheDocument();
     expect(screen.getByText('اعلان‌های خوانده‌نشده')).toBeInTheDocument();
     expect(screen.getByText('آزمون‌های پیش رو')).toBeInTheDocument();
@@ -86,9 +86,9 @@ describe('Dashboard', () => {
   it('shows at most 4 courses and 4 library resources', async () => {
     setAuthUser(authUser.student);
     renderWithRouter(<Dashboard />);
-    await screen.findByText('کورس 1');
-    expect(screen.getByText('کورس 4')).toBeInTheDocument();
-    expect(screen.queryByText('کورس 5')).not.toBeInTheDocument();
+    await screen.findByText('دوره 1');
+    expect(screen.getByText('دوره 4')).toBeInTheDocument();
+    expect(screen.queryByText('دوره 5')).not.toBeInTheDocument();
     expect(screen.getByText('منبع 4')).toBeInTheDocument();
     expect(screen.queryByText('منبع 5')).not.toBeInTheDocument();
   });
@@ -125,7 +125,7 @@ describe('Dashboard', () => {
     setAuthUser(authUser.student);
     renderWithRouter(<Dashboard />);
     await waitFor(() => expect(screen.getByText('اعلانی ندارید.')).toBeInTheDocument());
-    expect(screen.getByText(/هنوز به هیچ کورسی دسترسی ندارید/)).toBeInTheDocument();
+    expect(screen.getByText(/هنوز به هیچ دوره‌ای دسترسی ندارید/)).toBeInTheDocument();
     expect(screen.getByText('هنوز منبعی در کتابخانه ثبت نشده است.')).toBeInTheDocument();
   });
 });

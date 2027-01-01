@@ -62,12 +62,12 @@ class AdminUserSetActiveView(APIView):
         is_active = request.data.get("is_active")
         if not isinstance(is_active, bool):
             return Response(
-                {"detail": "is_active (true/false) is required."},
+                {"detail": "وضعیت فعال‌بودن (is_active) الزامی است."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         if user == request.user and not is_active:
             return Response(
-                {"detail": "You cannot deactivate your own admin account."},
+                {"detail": "نمی‌توانید حساب مدیر خود را غیرفعال کنید."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         user.is_active = is_active
@@ -100,7 +100,7 @@ class AdminRegistrationDecisionView(APIView):
         user = get_object_or_404(User, pk=pk)
         if user.approval_status != User.ApprovalStatus.PENDING:
             return Response(
-                {"detail": "This registration has already been decided."},
+                {"detail": "این ثبت‌نام پیش‌تر بررسی شده است."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         if decision == "approve":
@@ -111,7 +111,7 @@ class AdminRegistrationDecisionView(APIView):
             user.is_active = False
         else:
             return Response(
-                {"detail": "decision must be 'approve' or 'reject'."},
+                {"detail": "تصمیم باید «approve» یا «reject» باشد."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         user.save(update_fields=["approval_status", "is_active"])
@@ -151,7 +151,7 @@ class AdminCourseSetActiveView(APIView):
         is_active = request.data.get("is_active")
         if not isinstance(is_active, bool):
             return Response(
-                {"detail": "is_active (true/false) is required."},
+                {"detail": "وضعیت فعال‌بودن (is_active) الزامی است."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         course.is_active = is_active

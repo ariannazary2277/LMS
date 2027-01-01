@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { listCourses, listExams, extractError } from '../api.js';
 
-// فهرست آزمون‌های همه کورس‌هایی که کاربر به آن‌ها دسترسی دارد.
+// فهرست آزمون‌های همه دوره‌هایی که کاربر به آن‌ها دسترسی دارد.
 export default function Exams() {
   const { user } = useAuth();
   const isProfessor = user?.role === 'professor';
@@ -41,7 +41,7 @@ export default function Exams() {
       <div className="page-head"><h1 className="page-title">آزمون‌ها</h1></div>
       {error && <div className="alert error">{error}</div>}
       {exams.length === 0 ? (
-        <div className="empty-state">آزمونی برای کورس‌های شما منتشر نشده است.</div>
+        <div className="empty-state">آزمونی برای دوره‌های شما منتشر نشده است.</div>
       ) : (
         <div className="stack">
           {exams.map((ex) => (
@@ -54,7 +54,7 @@ export default function Exams() {
               </div>
               <p className="muted clamp-2">{ex.description || ''}</p>
               <p className="meta-line">
-                کورس: {ex.course.title}
+                دوره: {ex.course.title}
                 {ex.time_limit_minutes ? ` · ${ex.time_limit_minutes.toLocaleString('fa-IR')} دقیقه` : ''}
                 {ex.available_from ? ` · از ${new Date(ex.available_from).toLocaleString('fa-IR')}` : ''}
                 {ex.available_to ? ` · تا ${new Date(ex.available_to).toLocaleString('fa-IR')}` : ''}
@@ -64,7 +64,7 @@ export default function Exams() {
                 {isProfessor && (
                   <Link className="btn small" to={`/exams/${ex.id}/grade`}>تصحیح</Link>
                 )}
-                <Link className="btn small" to={`/courses/${ex.course.id}`}>صفحه کورس</Link>
+                <Link className="btn small" to={`/courses/${ex.course.id}`}>صفحه دوره</Link>
               </div>
             </article>
           ))}

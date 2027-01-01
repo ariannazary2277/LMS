@@ -35,7 +35,7 @@ describe('Courses', () => {
   it('shows the discoverable section for students', async () => {
     setAuthUser(authUser.student);
     renderWithRouter(<Courses />);
-    expect(await screen.findByText('کورس‌های دیگر — درخواست دسترسی')).toBeInTheDocument();
+    expect(await screen.findByText('دوره‌های دیگر — درخواست دسترسی')).toBeInTheDocument();
     expect(screen.getByText('مهندسی نرم‌افزار')).toBeInTheDocument();
     expect(screen.getByText('پایگاه داده')).toBeInTheDocument();
     expect(screen.getByText('شبکه‌های کامپیوتری')).toBeInTheDocument();
@@ -56,8 +56,8 @@ describe('Courses', () => {
     setAuthUser(authUser.professor);
     renderWithRouter(<Courses />);
     await screen.findByText('شبکه‌های کامپیوتری');
-    expect(screen.queryByText('کورس‌های دیگر — درخواست دسترسی')).not.toBeInTheDocument();
-    expect(screen.getByText('ایجاد کورس جدید')).toBeInTheDocument();
+    expect(screen.queryByText('دوره‌های دیگر — درخواست دسترسی')).not.toBeInTheDocument();
+    expect(screen.getByText('ایجاد دوره جدید')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'درخواست دسترسی' })).not.toBeInTheDocument();
   });
 
@@ -66,7 +66,7 @@ describe('Courses', () => {
     mockListDiscoverable.mockClear();
     renderWithRouter(<Courses />);
     await screen.findByText('شبکه‌های کامپیوتری');
-    expect(screen.queryByText('کورس‌های دیگر — درخواست دسترسی')).not.toBeInTheDocument();
+    expect(screen.queryByText('دوره‌های دیگر — درخواست دسترسی')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'درخواست دسترسی' })).not.toBeInTheDocument();
     expect(mockListDiscoverable).not.toHaveBeenCalled();
   });
@@ -75,19 +75,19 @@ describe('Courses', () => {
     setAuthUser(authUser.professor);
     renderWithRouter(<Courses />);
     await screen.findByText('شبکه‌های کامپیوتری');
-    fireEvent.change(screen.getByLabelText('عنوان کورس'), { target: { value: 'هوش مصنوعی' } });
-    fireEvent.click(screen.getByRole('button', { name: 'ایجاد کورس' }));
+    fireEvent.change(screen.getByLabelText('عنوان دوره'), { target: { value: 'هوش مصنوعی' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ایجاد دوره' }));
     await waitFor(() => expect(mockCreateCourse).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'هوش مصنوعی' }),
     ));
-    expect(await screen.findByText('کورس با موفقیت ایجاد شد.')).toBeInTheDocument();
+    expect(await screen.findByText('دوره با موفقیت ایجاد شد.')).toBeInTheDocument();
   });
 
   it('search filters both lists', async () => {
     setAuthUser(authUser.student);
     renderWithRouter(<Courses />);
     await screen.findByText('مهندسی نرم‌افزار');
-    fireEvent.change(screen.getByPlaceholderText('جست‌وجوی کورس…'), { target: { value: 'پایگاه' } });
+    fireEvent.change(screen.getByPlaceholderText('جست‌وجوی دوره…'), { target: { value: 'پایگاه' } });
     expect(screen.queryByText('مهندسی نرم‌افزار')).not.toBeInTheDocument();
     expect(screen.getByText('پایگاه داده')).toBeInTheDocument();
   });

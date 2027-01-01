@@ -11,6 +11,14 @@ function newQuestion() {
   return { text: '', qtype: 'mcq', options: ['', ''], correct_option: 0, points: 1 };
 }
 
+// Membership status codes come back from the API in English; show the
+// Persian label (same wording as the model's choices).
+const REQUEST_STATUS_LABEL = {
+  pending: 'در انتظار بررسی',
+  approved: 'تاییدشده',
+  rejected: 'ردشده',
+};
+
 function toApiDateTime(value) {
   if (!value) return null;
   const d = new Date(value);
@@ -244,7 +252,7 @@ export default function CourseDetail() {
   }
 
   if (loading) return <div className="loading">در حال بارگذاری…</div>;
-  if (!course) return <div className="alert error">{error || 'کورس یافت نشد.'}</div>;
+  if (!course) return <div className="alert error">{error || 'دوره یافت نشد.'}</div>;
 
   return (
     <div>
@@ -323,7 +331,7 @@ export default function CourseDetail() {
               <ul className="list">
                 {requests.map((r) => (
                   <li key={r.id}>
-                    {r.user?.full_name || r.user?.username || r.user} — {r.status}
+                    {r.user?.full_name || r.user?.username || r.user} — {REQUEST_STATUS_LABEL[r.status] || r.status}
                     <button className="btn small" onClick={() => onDecide(r.id, true)}>تایید</button>
                     <button className="btn small danger" onClick={() => onDecide(r.id, false)}>رد</button>
                   </li>
@@ -333,7 +341,7 @@ export default function CourseDetail() {
             <form onSubmit={onGrant} className="subform">
               <h4>اعطای مستقیم دسترسی</h4>
               <label>
-                شناسه کاربر (user id)
+                شناسه کاربر
                 <input value={grantUserId} onChange={(e) => setGrantUserId(e.target.value)} dir="ltr" />
               </label>
               <button className="btn" type="submit">اعطای دسترسی</button>
@@ -486,9 +494,9 @@ export default function CourseDetail() {
       )}
 
       <section className="card">
-        <h3 className="section-title">آزمون‌های کورس</h3>
+        <h3 className="section-title">آزمون‌های دوره</h3>
         {exams.length === 0 ? (
-          <p className="muted">آزمونی برای این کورس منتشر نشده است.</p>
+          <p className="muted">آزمونی برای این دوره منتشر نشده است.</p>
         ) : (
           <ul className="list">
             {exams.map((ex) => (

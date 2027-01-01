@@ -70,7 +70,7 @@ class ExamCreateSerializer(serializers.ModelSerializer):
         )
         if available_from and available_to and available_from >= available_to:
             raise serializers.ValidationError(
-                "available_from must be before available_to."
+                "زمان شروع باید پیش از زمان پایان باشد."
             )
         return data
 
@@ -83,7 +83,7 @@ class ExamCreateSerializer(serializers.ModelSerializer):
                     [o for o in options if str(o).strip()]
                 ) < 2:
                     raise serializers.ValidationError(
-                        "Each multiple-choice question needs at least two options."
+                        "هر پرسش چهارگزینه‌ای دست‌کم دو گزینه نیاز دارد."
                     )
                 correct = q.get("correct_option")
                 if (
@@ -93,15 +93,15 @@ class ExamCreateSerializer(serializers.ModelSerializer):
                     or not 0 <= correct < len(options)
                 ):
                     raise serializers.ValidationError(
-                        "correct_option must be a valid 0-based option index."
+                        "گزینه صحیح باید شماره معتبر یکی از گزینه‌ها باشد."
                     )
             elif qtype == "descriptive":
                 if q.get("options") or q.get("correct_option") is not None:
                     raise serializers.ValidationError(
-                        "Descriptive questions must not have options or a correct option."
+                        "پرسش تشریحی نباید گزینه یا گزینه صحیح داشته باشد."
                     )
             else:
-                raise serializers.ValidationError(f"Invalid question type: {qtype}.")
+                raise serializers.ValidationError(f"نوع پرسش نامعتبر است: {qtype}.")
         return value
 
     def _save_questions(self, exam, questions_data):
@@ -120,7 +120,7 @@ class ExamCreateSerializer(serializers.ModelSerializer):
             # Replacing the questions would cascade-delete students'
             # answers and grading history; refuse once anyone started.
             raise serializers.ValidationError(
-                {"questions": "Cannot change the questions after students have started this exam."}
+                {"questions": "پس از شروع آزمون توسط دانشجویان، پرسش‌ها قابل تغییر نیستند."}
             )
         for attr, value in validated_data.items():
             setattr(instance, attr, value)

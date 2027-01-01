@@ -29,7 +29,7 @@ def _get_course_or_404(pk):
 
 def _require_owner_professor(request, course):
     if request.user.role != "professor" or course.professor_id != request.user.id:
-        raise PermissionDenied("Only the course professor may do this.")
+        raise PermissionDenied("فقط استاد این دوره می‌تواند این کار را انجام دهد.")
 
 
 def _require_owner_professor_or_admin(request, course):
@@ -73,16 +73,16 @@ class CourseViewSet(viewsets.ModelViewSet):
             user = self.request.user
             if course.professor_id != user.id and user.role != "admin" \
                     and not user.is_superuser:
-                raise NotFound("Course not found.")
+                raise NotFound("دوره یافت نشد.")
         if self.action in ("update", "partial_update", "destroy"):
             _require_owner_professor(self.request, course)
         elif not user_can_access_course(self.request.user, course):
-            raise PermissionDenied("You do not have access to this course.")
+            raise PermissionDenied("به این دوره دسترسی ندارید.")
         return course
 
     def perform_create(self, serializer):
         if self.request.user.role != "professor":
-            raise PermissionDenied("Only professors may create courses.")
+            raise PermissionDenied("فقط اساتید می‌توانند دوره ایجاد کنند.")
         serializer.save(professor=self.request.user)
 
     @action(detail=False, methods=["get"], url_path="discoverable")
@@ -121,25 +121,25 @@ class CourseViewSet(viewsets.ModelViewSet):
         if not course.is_active:
             # UC-11 (tex): the course must be accessible to request access;
             # a deactivated course is no longer open for new requests.
-            return Response({"detail": "This course is not active."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "این دوره فعال نیست."}, status=status.HTTP_400_BAD_REQUEST)
         if course.professor_id == request.user.id:
-            return Response({"detail": "You are the professor of this course."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "شما استاد این دوره هستید."}, status=status.HTTP_400_BAD_REQUEST)
         if request.user.role == "admin" or request.user.is_superuser:
-            return Response({"detail": "Admins already have access to all courses."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "مدیر سامانه به همه دوره‌ها دسترسی دارد."}, status=status.HTTP_400_BAD_REQUEST)
         membership, created = CourseMembership.objects.get_or_create(
             user=request.user, course=course,
             defaults={"status": CourseMembership.Status.PENDING},
         )
         if not created and membership.status == "approved":
-            return Response({"detail": "You already have access to this course."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "شما پیش‌تر به این دوره دسترسی داشته‌اید."}, status=status.HTTP_400_BAD_REQUEST)
         if not created and membership.status == "pending":
-            return Response({"detail": "Your request is already pending."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "درخواست شما در انتظار بررسی است."}, status=status.HTTP_400_BAD_REQUEST)
         if not created:  # was rejected: reopen as a new pending request
             membership.status = CourseMembership.Status.PENDING
             membership.decided_at = None
             membership.save(update_fields=["status", "decided_at"])
-        notify_users([course.professor], "درخواست دسترسی به کورس",
-                     f"{request.user.username} requested access to {course.title}.",
+        notify_users([course.professor], "درخواست دسترسی به دوره",
+                     f"کاربر {request.user.username} درخواست دسترسی به دوره «{course.title}» را ثبت کرد.",
                      link=f"/courses/{course.id}")
         return Response(CourseMembershipSerializer(membership).data, status=status.HTTP_201_CREATED)
 
@@ -160,15 +160,15 @@ class CourseViewSet(viewsets.ModelViewSet):
         _require_owner_professor(request, course)
         user_id = request.data.get("user_id")
         if not user_id:
-            return Response({"detail": "user_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "شناسه کاربر الزامی است."}, status=status.HTTP_400_BAD_REQUEST)
         target = get_object_or_404(User, pk=user_id)
         membership, _ = CourseMembership.objects.update_or_create(
             user=target, course=course,
             defaults={"status": CourseMembership.Status.APPROVED,
                       "granted_directly": True, "decided_at": timezone.now()},
         )
-        notify_users([target], "دسترسی به کورس",
-                     f"You were granted access to {course.title}.",
+        notify_users([target], "دسترسی به دوره",
+                     f"به دوره «{course.title}» دسترسی داده شد.",
                      link=f"/courses/{course.id}")
         return Response(CourseMembershipSerializer(membership).data, status=status.HTTP_201_CREATED)
 
@@ -192,26 +192,26 @@ class MembershipViewSet(viewsets.ViewSet):
         if membership.status != CourseMembership.Status.PENDING:
             # UC-13 (tex): only a pending request may be decided; a second
             # decision is rejected, like the admin registration decisions.
-            return Response({"detail": "This request has already been decided."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "این درخواست پیش‌تر بررسی شده است."}, status=status.HTTP_400_BAD_REQUEST)
         membership.status = CourseMembership.Status.APPROVED
         membership.decided_at = timezone.now()
         membership.save(update_fields=["status", "decided_at"])
         notify_users([membership.user], "درخواست دسترسی تایید شد",
-                     f"Your access request for {membership.course.title} was approved.",
+                     f"درخواست دسترسی شما به دوره «{membership.course.title}» تایید شد.",
                      link=f"/courses/{membership.course.id}")
         return Response(CourseMembershipSerializer(membership).data)
 
     def reject(self, request, course_pk=None, pk=None):
         membership = self._get_membership(course_pk, pk)
         if membership.status != CourseMembership.Status.PENDING:
-            return Response({"detail": "This request has already been decided."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "این درخواست پیش‌تر بررسی شده است."}, status=status.HTTP_400_BAD_REQUEST)
         membership.status = CourseMembership.Status.REJECTED
         membership.reason = request.data.get("reason", "")
         membership.decided_at = timezone.now()
         membership.save(update_fields=["status", "reason", "decided_at"])
-        message = f"Your access request for {membership.course.title} was rejected."
+        message = f"درخواست دسترسی شما به دوره «{membership.course.title}» رد شد."
         if membership.reason:
-            message += f" Reason: {membership.reason}"
+            message += f" دلیل: {membership.reason}"
         notify_users([membership.user], "درخواست دسترسی رد شد",
                      message,
                      link=f"/courses/{membership.course.id}")
@@ -231,7 +231,7 @@ class MaterialViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         course = self._course()
         if not user_can_access_course(self.request.user, course):
-            raise PermissionDenied("You do not have access to this course.")
+            raise PermissionDenied("به این دوره دسترسی ندارید.")
         qs = CourseMaterial.objects.filter(course=course).select_related("created_by")
         if self.request.user.role == "admin" or self.request.user.is_superuser:
             return qs
@@ -242,13 +242,13 @@ class MaterialViewSet(viewsets.ModelViewSet):
     def get_object(self):
         course = self._course()
         if not user_can_access_course(self.request.user, course):
-            raise PermissionDenied("You do not have access to this course.")
+            raise PermissionDenied("به این دوره دسترسی ندارید.")
         material = get_object_or_404(CourseMaterial, pk=self.kwargs["pk"], course=course)
         if (material.status == CourseMaterial.Status.DRAFT
                 and course.professor_id != self.request.user.id
                 and self.request.user.role != "admin"
                 and not self.request.user.is_superuser):
-            raise PermissionDenied("This material is not published yet.")
+            raise PermissionDenied("این محتوا هنوز منتشر نشده است.")
         return material
 
     def perform_create(self, serializer):
@@ -260,8 +260,8 @@ class MaterialViewSet(viewsets.ModelViewSet):
             course_memberships__course=course,
             course_memberships__status="approved",
         ).distinct()
-        notify_users(list(members), "محتوای جدید در کورس",
-                     f"New material '{material.title}' was added to {course.title}.",
+        notify_users(list(members), "محتوای جدید در دوره",
+                     f"محتوای جدید «{material.title}» به دوره «{course.title}» اضافه شد.",
                      link=f"/courses/{course.id}")
 
     def perform_update(self, serializer):
@@ -277,11 +277,11 @@ class MaterialViewSet(viewsets.ModelViewSet):
         material = self.get_object()
         attachment = material.attachments.order_by("-uploaded_at").first()
         if attachment is None or not attachment.file:
-            return Response({"detail": "No file attached to this material."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"detail": "فایلی به این محتوا پیوست نشده است."}, status=status.HTTP_404_NOT_FOUND)
         try:
             file_handle = attachment.file.open("rb")
         except FileNotFoundError:
-            return Response({"detail": "The attached file is missing from storage."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"detail": "فایل پیوست‌شده در فضای ذخیره‌سازی یافت نشد."}, status=status.HTTP_404_NOT_FOUND)
         return FileResponse(
             file_handle,
             as_attachment=True,

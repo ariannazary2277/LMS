@@ -24,7 +24,15 @@ const ROLE_LABEL = {
   professor: 'استاد',
   student: 'دانشجو',
   guest: 'دانشجوی مهمان',
-  admin: 'مدیر',
+  admin: 'مدیر سامانه',
+};
+
+// Resource status codes come back from the API in English ('pending' /
+// 'approved' / 'rejected'); show the Persian label instead.
+const STATUS_LABEL = {
+  pending: 'در انتظار بررسی',
+  approved: 'تأییدشده',
+  rejected: 'ردشده',
 };
 
 export default function Library() {
@@ -218,7 +226,7 @@ export default function Library() {
                 {r.title}{' '}
                 {r.category && <span className="badge">{CATEGORY_LABEL[r.category] || r.category}</span>}
                 {uploaderRoleLabel(r) && <span className="badge">{uploaderRoleLabel(r)}</span>}
-                {r.status && <span className={`badge ${r.status === 'active' ? 'ok' : r.status === 'pending' ? 'warn' : ''}`}>{r.status === 'active' ? 'فعال' : r.status === 'pending' ? 'در انتظار بررسی' : r.status}</span>}
+                {r.status && <span className={`badge ${r.status === 'approved' ? 'ok' : r.status === 'pending' ? 'warn' : 'danger'}`}>{STATUS_LABEL[r.status] || r.status}</span>}
               </h3>
               <p className="muted clamp-2">{r.description || 'بدون توضیح'}</p>
               <p className="meta-line">{r.author || 'نویسنده نامشخص'}</p>

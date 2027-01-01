@@ -566,7 +566,7 @@ class AdminCourseAccessTests(TestCase):
         self._auth(self.admin)
         resp = self.client.post(f"/api/courses/{self.other_course.id}/request-access/")
         self.assertEqual(resp.status_code, 400)
-        self.assertIn("already have access", resp.data["detail"])
+        self.assertIn("مدیر سامانه به همه دوره‌ها دسترسی دارد", resp.data["detail"])
 
     def test_admin_can_delete_and_update_material(self):
         material_id = self._create_material()
