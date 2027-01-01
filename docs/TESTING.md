@@ -145,7 +145,7 @@ python manage.py test core
 تست‌های فرانت‌اند با **Vitest + Testing Library + jsdom** نوشته شده‌اند
 (`frontend/vitest.config.js`، راه‌اندازی در `frontend/src/test/setup.js`)
 و در فایل‌های `*.test.jsx` کنار همان صفحه/کامپوننت قرار دارند.
-تعداد تست‌ها: **۹۴ تست** در ۱۲ فایل.
+تعداد تست‌ها: **۹۶ تست** در ۱۲ فایل.
 
 ### اجرا
 

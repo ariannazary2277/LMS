@@ -125,7 +125,7 @@ export default function Layout({ children }) {
                 <Icon name={item.icon} />
                 <span className="nav-label">{item.label}</span>
                 {item.badge > 0 && (
-                  <span className="badge badge-count">{item.badge.toLocaleString('fa-IR')}</span>
+                  <span className="nav-dot" aria-label="مورد جدید" />
                 )}
               </NavLink>
             ))}
@@ -154,7 +154,7 @@ export default function Layout({ children }) {
             <Icon name={item.icon} />
             <span>{item.label}</span>
             {item.badge > 0 && (
-              <span className="tab-dot">{item.badge.toLocaleString('fa-IR')}</span>
+              <span className="tab-dot" aria-label="مورد جدید" />
             )}
           </NavLink>
         ))}

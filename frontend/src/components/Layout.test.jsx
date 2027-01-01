@@ -82,13 +82,14 @@ describe('Layout / sidebar', () => {
     expect(screen.getAllByText(/دانشجو · S001/).length).toBeGreaterThan(0);
   });
 
-  it('shows an unread badge when there are unread notifications', async () => {
+  it('shows a yellow numberless dot when there are unread notifications', async () => {
     mockListNotifications.mockResolvedValue(paged([
       { id: 1, is_read: false }, { id: 2, is_read: false }, { id: 3, is_read: true },
     ]));
     renderLayout(authUser.student);
-    // The badge appears in both the sidebar and the mobile tab bar.
-    expect((await screen.findAllByText('۲')).length).toBeGreaterThan(0);
+    // One dot in the sidebar and one in the mobile tab bar; no number anywhere.
+    expect((await screen.findAllByLabelText('مورد جدید'))).toHaveLength(2);
+    expect(screen.queryByText('۲')).not.toBeInTheDocument();
   });
 
   it('logout button calls logout and navigates to login', async () => {
@@ -100,18 +101,55 @@ describe('Layout / sidebar', () => {
     expect(await screen.findByText('صفحه ورود تست')).toBeInTheDocument();
   });
 
-  it('clears the unread badge when a notification is marked read elsewhere', async () => {
+  it('clears the unread dot when a notification is marked read elsewhere', async () => {
     mockListNotifications.mockResolvedValue(paged([
       { id: 1, is_read: false }, { id: 2, is_read: false }, { id: 3, is_read: true },
     ]));
     renderLayout(authUser.student);
-    // The badge appears in both the sidebar and the mobile tab bar.
-    expect((await screen.findAllByText('۲')).length).toBeGreaterThan(0);
+    // The dot appears in both the sidebar and the mobile tab bar.
+    expect((await screen.findAllByLabelText('مورد جدید'))).toHaveLength(2);
     mockListNotifications.mockResolvedValue(paged([
       { id: 1, is_read: true }, { id: 2, is_read: true }, { id: 3, is_read: true },
     ]));
     fireEvent(window, new CustomEvent('lms:notifications-read'));
-    await waitFor(() => expect(screen.queryAllByText('۲')).toHaveLength(0));
+    await waitFor(() => expect(screen.queryAllByLabelText('مورد جدید')).toHaveLength(0));
+  });
+
+  it('shows a dot on the requests tab while a membership request is pending, and clears it when none remain', async () => {
+    mockListCourses.mockResolvedValue(paged([
+      { id: 7, title: 'دوره تست', professor: { id: 2, username: 'ostad1' } },
+    ]));
+    mockListRequests.mockResolvedValue(paged([{ id: 1, status: 'pending' }]));
+    setAuthUser(authUser.professor);
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route path="/" element={<Layout><div>محتوای تست</div></Layout>} />
+          <Route path="/courses" element={<Layout><div>صفحه دوره‌ها</div></Layout>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect((await screen.findAllByLabelText('مورد جدید'))).toHaveLength(2);
+    mockListRequests.mockResolvedValue(paged([{ id: 1, status: 'approved' }]));
+    fireEvent.click(within(sidebar()).getByText('دوره‌ها'));
+    await waitFor(() => expect(screen.queryAllByLabelText('مورد جدید')).toHaveLength(0));
+  });
+
+  it('shows a dot on the admin tab while a registration is pending, and clears it when none remain', async () => {
+    mockListRegistrations.mockResolvedValue(paged([{ id: 1, username: 'newuser' }]));
+    setAuthUser(authUser.admin);
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route path="/" element={<Layout><div>محتوای تست</div></Layout>} />
+          <Route path="/courses" element={<Layout><div>صفحه دوره‌ها</div></Layout>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect((await screen.findAllByLabelText('مورد جدید'))).toHaveLength(2);
+    mockListRegistrations.mockResolvedValue(paged([]));
+    fireEvent.click(within(sidebar()).getByText('دوره‌ها'));
+    await waitFor(() => expect(screen.queryAllByLabelText('مورد جدید')).toHaveLength(0));
   });
 
   it('reloads badges when the route changes', async () => {
