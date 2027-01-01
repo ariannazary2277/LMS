@@ -36,13 +36,33 @@ class LibraryTests(TestCase):
         resp = self.client.get(f"/api/library/resources/{self.resource.id}/download/")
         self.assertEqual(resp.status_code, 401)
 
-    def test_student_cannot_create_resource(self):
+    def test_student_upload_is_pending_until_admin_approves(self):
         self.client.force_authenticate(user=self.student)
         resp = self.client.post(
             "/api/library/resources/",
             {"title": "Student Upload", "author": "x", "category": "other"}, format="json",
         )
-        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(resp.status_code, 201, resp.content)
+        self.assertEqual(resp.data["status"], "pending")
+        resource_id = resp.data["id"]
+        # Not in the public list yet...
+        resp = self.client.get("/api/library/resources/?search=Student%20Upload")
+        self.assertEqual(resp.data["results"], [])
+        # ...but the student can open their own pending resource...
+        resp = self.client.get(f"/api/library/resources/{resource_id}/")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        # ...and the admin sees it in the moderation queue.
+        admin = User.objects.create_user(username="admin", password="x", role="admin", is_staff=True)
+        self.client.force_authenticate(user=admin)
+        resp = self.client.get("/api/library/resources/moderation/?status=pending")
+        self.assertEqual(resp.data["count"], 1)
+        # After admin approval it appears in the public list.
+        resp = self.client.post(f"/api/library/resources/{resource_id}/approve/")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(resp.data["status"], "approved")
+        self.client.force_authenticate(user=self.student)
+        resp = self.client.get("/api/library/resources/?search=Student%20Upload")
+        self.assertEqual(len(resp.data["results"]), 1)
 
     def test_professor_creates_resource_with_file_and_download(self):
         self.client.force_authenticate(user=self.professor)
@@ -54,17 +74,14 @@ class LibraryTests(TestCase):
         )
         self.assertEqual(resp.status_code, 201, resp.content)
         resource_id = resp.data["id"]
-        # UC-18/UC-22: a professor upload is pending until an admin approves it.
-        self.assertEqual(resp.data["status"], "pending")
-        resp = self.client.get(f"/api/library/resources/{resource_id}/download/")
-        self.assertEqual(resp.status_code, 404)
-        admin = User.objects.create_user(username="admin", password="x", role="admin", is_staff=True)
-        self.client.force_authenticate(user=admin)
-        resp = self.client.post(f"/api/library/resources/{resource_id}/approve/")
-        self.assertEqual(resp.status_code, 200, resp.content)
+        # A professor upload is published immediately — no admin approval.
         self.assertEqual(resp.data["status"], "approved")
         resp = self.client.get(f"/api/library/resources/{resource_id}/download/")
         self.assertEqual(resp.status_code, 200)
+        # It is in the public list right away.
+        self.client.force_authenticate(user=self.student)
+        resp = self.client.get("/api/library/resources/?search=New%20Book")
+        self.assertEqual(len(resp.data["results"]), 1)
 
     def test_moderation_reject_and_deactivate(self):
         admin = User.objects.create_user(username="admin", password="x", role="admin", is_staff=True)
@@ -99,19 +116,21 @@ class LibraryTests(TestCase):
         self.resource.refresh_from_db()
         self.assertTrue(self.resource.is_active)
 
-    def test_professor_sees_own_pending_resource(self):
-        self.client.force_authenticate(user=self.professor)
+    def test_student_upload_is_pending_but_uploader_can_open_it(self):
+        self.client.force_authenticate(user=self.student)
         resp = self.client.post(
             "/api/library/resources/",
             {"title": "Pending Book", "author": "A", "category": "book"}, format="json",
         )
         self.assertEqual(resp.status_code, 201, resp.content)
         resource_id = resp.data["id"]
+        self.assertEqual(resp.data["status"], "pending")
         # The uploader can open their own pending resource...
         resp = self.client.get(f"/api/library/resources/{resource_id}/")
         self.assertEqual(resp.status_code, 200, resp.content)
         # ...but other users cannot see it until an admin approves it.
-        self.client.force_authenticate(user=self.student)
+        other = User.objects.create_user(username="daneshjoo2", password="123456", role="student")
+        self.client.force_authenticate(user=other)
         resp = self.client.get(f"/api/library/resources/{resource_id}/")
         self.assertEqual(resp.status_code, 404)
 
@@ -160,8 +179,8 @@ class LibraryEdgeTests(TestCase):
             format="multipart")
         self.assertEqual(resp.status_code, 400, resp.content)
 
-    def test_new_resource_not_in_public_list_until_approved(self):
-        self.client.force_authenticate(user=self.professor)
+    def test_new_student_resource_not_in_public_list_until_approved(self):
+        self.client.force_authenticate(user=self.student)
         resp = self.client.post(
             "/api/library/resources/",
             {"title": "Fresh Book", "author": "A", "category": "book"}, format="json")
@@ -333,4 +352,88 @@ class LibraryModerationTests(TestCase):
     def test_moderation_queue_requires_admin(self):
         self.client.force_authenticate(user=self.student)
         resp = self.client.get("/api/library/resources/moderation/")
+        self.assertEqual(resp.status_code, 403)
+
+
+class LibraryUploadWorkflowTests(TestCase):
+    """Professor publishes immediately; student/guest uploads need admin
+    approval; admin can delete any resource; uploaders can delete their
+    own resources."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.professor = User.objects.create_user(username="ostad1", password="123456", role="professor")
+        self.student = User.objects.create_user(username="daneshjoo1", password="123456", role="student")
+        self.student2 = User.objects.create_user(username="daneshjoo2", password="123456", role="student")
+        self.guest = User.objects.create_user(username="mehman1", password="123456", role="guest")
+        self.admin = User.objects.create_user(username="admin", password="x", role="admin", is_staff=True)
+
+    def _upload(self, user, title):
+        self.client.force_authenticate(user=user)
+        resp = self.client.post(
+            "/api/library/resources/",
+            {"title": title, "author": "A", "category": "book"}, format="json")
+        self.assertEqual(resp.status_code, 201, resp.content)
+        return resp.data["id"], resp.data["status"]
+
+    def test_guest_upload_is_pending(self):
+        resource_id, status = self._upload(self.guest, "Guest Notes")
+        self.assertEqual(status, "pending")
+        self.client.force_authenticate(user=self.student)
+        resp = self.client.get("/api/library/resources/?search=Guest")
+        self.assertEqual(resp.data["results"], [])
+
+    def test_admin_cannot_upload(self):
+        self.client.force_authenticate(user=self.admin)
+        resp = self.client.post(
+            "/api/library/resources/",
+            {"title": "Admin Book", "author": "A", "category": "book"}, format="json")
+        self.assertEqual(resp.status_code, 403)
+
+    def test_admin_can_delete_student_uploaded_resource(self):
+        resource_id, _ = self._upload(self.student, "Student Book")
+        self.client.force_authenticate(user=self.admin)
+        resp = self.client.delete(f"/api/library/resources/{resource_id}/")
+        self.assertEqual(resp.status_code, 204, resp.content)
+        self.assertFalse(Resource.objects.filter(pk=resource_id).exists())
+
+    def test_student_can_delete_own_pending_resource(self):
+        resource_id, _ = self._upload(self.student, "My Notes")
+        self.client.force_authenticate(user=self.student)
+        resp = self.client.delete(f"/api/library/resources/{resource_id}/")
+        self.assertEqual(resp.status_code, 204, resp.content)
+        self.assertFalse(Resource.objects.filter(pk=resource_id).exists())
+
+    def test_student_cannot_delete_another_students_resource(self):
+        resource_id, _ = self._upload(self.student, "Their Notes")
+        # Another student's pending resource is not visible to them at all.
+        self.client.force_authenticate(user=self.student2)
+        resp = self.client.delete(f"/api/library/resources/{resource_id}/")
+        self.assertEqual(resp.status_code, 404)
+        self.assertTrue(Resource.objects.filter(pk=resource_id).exists())
+        # Once it is approved (and therefore visible), the attempt is a 403.
+        self.client.force_authenticate(user=self.admin)
+        self.client.post(f"/api/library/resources/{resource_id}/approve/")
+        self.client.force_authenticate(user=self.student2)
+        resp = self.client.delete(f"/api/library/resources/{resource_id}/")
+        self.assertEqual(resp.status_code, 403)
+        self.assertTrue(Resource.objects.filter(pk=resource_id).exists())
+
+    def test_student_can_update_own_resource_but_not_others(self):
+        resource_id, _ = self._upload(self.student, "My Notes")
+        self.client.force_authenticate(user=self.student)
+        resp = self.client.patch(
+            f"/api/library/resources/{resource_id}/", {"title": "My Notes v2"}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        # Another student cannot even see the pending resource...
+        self.client.force_authenticate(user=self.student2)
+        resp = self.client.patch(
+            f"/api/library/resources/{resource_id}/", {"title": "Hijacked"}, format="json")
+        self.assertEqual(resp.status_code, 404)
+        # ...and once it is approved, the attempt is a 403.
+        self.client.force_authenticate(user=self.admin)
+        self.client.post(f"/api/library/resources/{resource_id}/approve/")
+        self.client.force_authenticate(user=self.student2)
+        resp = self.client.patch(
+            f"/api/library/resources/{resource_id}/", {"title": "Hijacked"}, format="json")
         self.assertEqual(resp.status_code, 403)

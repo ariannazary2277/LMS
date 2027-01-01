@@ -1,10 +1,12 @@
 """Virtual library views (proposal 3.4, UC-18..UC-23).
 
 Public listing shows only approved + active resources. A professor
-upload starts as ``status='pending'`` (UC-18) and is visible only
+upload is published immediately (``status='approved'``); a student or
+guest-student upload starts as ``status='pending'`` and is visible only
 after a system admin approves it (UC-22); the admin may reject or
 deactivate it (UC-23), with every decision recorded in
-ModerationHistory. Download requires authentication.
+ModerationHistory. The admin may delete any resource at any time.
+Download requires authentication.
 """
 from django.db.models import Q
 from django.http import FileResponse
@@ -51,16 +53,25 @@ class ResourceViewSet(viewsets.ModelViewSet):
         return qs
 
     def perform_create(self, serializer):
-        if self.request.user.role != "professor":
-            raise PermissionDenied("Only professors may add library resources.")
-        # UC-18: a new upload waits for admin review (UC-22).
-        serializer.save(uploaded_by=self.request.user, status=Resource.Status.PENDING)
+        user = self.request.user
+        if user.role == "admin":
+            raise PermissionDenied("Admins manage library resources; they do not upload them.")
+        if user.role == "professor":
+            # A professor's upload is published immediately — no admin
+            # approval is needed.
+            serializer.save(
+                uploaded_by=user, status=Resource.Status.APPROVED, is_active=True
+            )
+            return
+        # UC-18/UC-22: a student or guest-student upload waits for admin
+        # review before it appears in the public list.
+        serializer.save(uploaded_by=user, status=Resource.Status.PENDING)
 
     def _require_owner_or_admin(self, instance):
         if self.request.user.role == "admin":
             return
-        if self.request.user.role != "professor" or instance.uploaded_by_id != self.request.user.id:
-            raise PermissionDenied("Only the professor who uploaded this resource (or an admin) may change it.")
+        if instance.uploaded_by_id != self.request.user.id:
+            raise PermissionDenied("Only the user who uploaded this resource (or an admin) may change it.")
 
     def perform_update(self, serializer):
         self._require_owner_or_admin(serializer.instance)
