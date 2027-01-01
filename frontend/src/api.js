@@ -187,6 +187,8 @@ export const createExam = (courseId, payload) =>
   api.post(`/api/courses/${courseId}/exams/`, payload).then(unwrap);
 export const updateExam = (id, payload) =>
   api.patch(`/api/exams/${id}/`, payload).then(unwrap);
+export const deleteExam = (id) =>
+  api.delete(`/api/exams/${id}/`).then(unwrap);
 export const getExam = (id) => api.get(`/api/exams/${id}/`).then(unwrap);
 export const startExam = (id) => api.post(`/api/exams/${id}/start/`).then(unwrap);
 export const answerQuestion = (id, payload) =>

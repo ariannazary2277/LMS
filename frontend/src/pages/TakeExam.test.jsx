@@ -42,7 +42,8 @@ describe('TakeExam', () => {
     mockStartExam.mockResolvedValue({ id: 7, deadline: new Date(Date.now() + 90_000).toISOString() });
     mockAnswerQuestion.mockResolvedValue({});
     mockSubmitExam.mockResolvedValue({});
-    mockExamResult.mockResolvedValue({ total_score: 2, status: 'graded' });
+    // پیش‌فرض: دانشجو پیش‌تر در آزمون شرکت نکرده است.
+    mockExamResult.mockRejectedValue(new Error('no attempt'));
   });
   afterEach(() => { vi.useRealTimers(); });
 
@@ -129,15 +130,85 @@ describe('TakeExam', () => {
     expect(screen.getByText('00:02')).toBeInTheDocument();
     await waitFor(() => expect(mockSubmitExam).toHaveBeenCalledWith('1'), { timeout: 5000 });
     // Note: the timer's "time's up" message is overwritten by the submit
-    // success message, so the submitted screen shows the latter.
+    // success message, so the submitted screen shows the latter; and the
+    // result fetch is rejected in this test, so the fallback text shows.
     expect(await screen.findByText('پاسخ‌ها با موفقیت ثبت شد.')).toBeInTheDocument();
-    expect(screen.getByText('نتیجه آزمون')).toBeInTheDocument();
+    expect(screen.getByText('نتیجه آزمون پس از تصحیح استاد اعلام می‌شود.')).toBeInTheDocument();
   });
 
-  it('final submit calls submitExam', async () => {
+  it('final submit calls submitExam (only on the last question)', async () => {
     await start();
+    // دکمه ثبت نهایی فقط در پرسش آخر دیده می‌شود.
+    expect(screen.queryByRole('button', { name: 'ثبت نهایی پاسخ‌ها' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'پرسش بعدی' }));
+    await screen.findByText('پرسش 2: تفاوت TCP و UDP را توضیح دهید.');
     fireEvent.click(screen.getByRole('button', { name: 'ثبت نهایی پاسخ‌ها' }));
     await waitFor(() => expect(mockSubmitExam).toHaveBeenCalledWith('1'));
     expect(await screen.findByText('پاسخ‌ها با موفقیت ثبت شد.')).toBeInTheDocument();
+  });
+
+  it('shows one question per page and saves the answer when moving on', async () => {
+    await start();
+    expect(screen.getByText('پرسش 1 از 2')).toBeInTheDocument();
+    // پرسش دوم هنوز دیده نمی‌شود و دکمه قبلی غیرفعال است.
+    expect(screen.queryByText('پرسش 2: تفاوت TCP و UDP را توضیح دهید.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'پرسش قبلی' })).toBeDisabled();
+    fireEvent.click(screen.getByText('شبکه'));
+    fireEvent.click(screen.getByRole('button', { name: 'پرسش بعدی' }));
+    await waitFor(() => expect(mockAnswerQuestion).toHaveBeenCalledWith(
+      '1', { question_id: 11, selected_option: 1 },
+    ));
+    await screen.findByText('پرسش 2: تفاوت TCP و UDP را توضیح دهید.');
+    expect(screen.getByText('پرسش 2 از 2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'پرسش قبلی' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'پرسش بعدی' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'پرسش قبلی' }));
+    await screen.findByText('پرسش 1: کدام لایه مسیریابی می‌کند؟');
+  });
+
+  it('revisiting after submit shows the result instead of the start button', async () => {
+    mockExamResult.mockResolvedValue({
+      total_score: 2,
+      status: 'graded',
+      answers: [
+        {
+          id: 1,
+          question: { id: 11, text: 'کدام لایه مسیریابی می‌کند؟', qtype: 'mcq', options: ['فیزیکی', 'شبکه', 'انتقال'], correct_option: 1, points: 2 },
+          selected_option: 1, text: '', score: 2, is_graded: true,
+        },
+        {
+          id: 2,
+          question: { id: 12, text: 'تفاوت TCP و UDP را توضیح دهید.', qtype: 'descriptive', points: 4 },
+          selected_option: null, text: 'توضیح من', score: null, is_graded: false,
+        },
+      ],
+    });
+    renderTakeExam();
+    expect(await screen.findByText('نتیجه آزمون')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'شروع آزمون' })).not.toBeInTheDocument();
+    expect(screen.getByText(/نمره کل:/)).toBeInTheDocument();
+    expect(screen.getByText('وضعیت: تصحیح‌شده')).toBeInTheDocument();
+    expect(screen.getByText('پاسخ شما: شبکه')).toBeInTheDocument();
+    expect(screen.getByText('گزینه صحیح: شبکه')).toBeInTheDocument();
+    expect(screen.getByText('پاسخ شما: توضیح من')).toBeInTheDocument();
+  });
+
+  it('waiting-grading result says the final result comes after grading', async () => {
+    mockExamResult.mockResolvedValue({
+      total_score: null,
+      status: 'waiting_grading',
+      answers: [
+        {
+          id: 2,
+          question: { id: 12, text: 'تفاوت TCP و UDP را توضیح دهید.', qtype: 'descriptive', points: 4 },
+          selected_option: null, text: 'توضیح من', score: null, is_graded: false,
+        },
+      ],
+    });
+    renderTakeExam();
+    expect(await screen.findByText('نتیجه آزمون')).toBeInTheDocument();
+    expect(screen.getByText('وضعیت: در انتظار تصحیح استاد')).toBeInTheDocument();
+    expect(screen.getByText('نتیجه نهایی پس از تصحیح استاد اعلام می‌شود.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'شروع آزمون' })).not.toBeInTheDocument();
   });
 });

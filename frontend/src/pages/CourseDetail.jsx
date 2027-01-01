@@ -4,7 +4,7 @@ import { useAuth } from '../auth.jsx';
 import {
   getCourse, listMaterials, createMaterial, downloadMaterial, deleteMaterial,
   listRequests, approveRequest, rejectRequest, grantAccess,
-  listExams, createExam, updateExam, extractError,
+  listExams, createExam, updateExam, deleteExam, listAttempts, examResult, extractError,
 } from '../api.js';
 
 function newQuestion() {
@@ -55,6 +55,14 @@ export default function CourseDetail() {
   const [examAvailableFrom, setExamAvailableFrom] = useState('');
   const [examAvailableTo, setExamAvailableTo] = useState('');
   const [examQuestions, setExamQuestions] = useState([newQuestion()]);
+  const [editingExamId, setEditingExamId] = useState(null);
+  const [examHasAttempts, setExamHasAttempts] = useState(false);
+  const [attempted, setAttempted] = useState({});
+  const isStudent = user?.role === 'student' || user?.role === 'guest';
+  // استاد مالک دوره یا مدیر سامانه می‌تواند آزمون را مدیریت کند؛
+  // استادِ دوره دیگر و دانشجو نمی‌توانند.
+  const canManageExam = (ex) =>
+    isAdmin || (isProfessor && course?.professor?.id === user.id);
 
   function load() {
     setLoading(true);
@@ -64,11 +72,23 @@ export default function CourseDetail() {
       listExams(id),
       ...(isProfessor ? [listRequests(id)] : []),
     ])
-      .then(([c, m, e, r]) => {
+      .then(async ([c, m, e, r]) => {
         setCourse(c);
         setMaterials(m.results || m || []);
-        setExams(e.results || e || []);
+        const examList = e.results || e || [];
+        setExams(examList);
         if (r) setRequests(r.results || r || []);
+        // فقط برای دانشجو: بررسی می‌کنیم در کدام آزمون‌ها پیش‌تر شرکت کرده
+        // تا به‌جای «شرکت در آزمون»، «مشاهده نتیجه» نشان داده شود.
+        if (isStudent) {
+          const results = await Promise.all(
+            examList.map((ex) => examResult(ex.id).then(
+              (res) => [ex.id, res],
+              () => [ex.id, null],
+            )),
+          );
+          setAttempted(Object.fromEntries(results.map(([eid, res]) => [eid, res])));
+        }
       })
       .catch((err) => setError(extractError(err)))
       .finally(() => setLoading(false));
@@ -171,7 +191,73 @@ export default function CourseDetail() {
     );
   }
 
-  async function onCreateExam(e) {
+  function resetExamForm() {
+    setExamTitle('');
+    setExamDesc('');
+    setExamTimeLimit('');
+    setExamPublished(false);
+    setExamAvailableFrom('');
+    setExamAvailableTo('');
+    setExamQuestions([newQuestion()]);
+    setEditingExamId(null);
+    setExamHasAttempts(false);
+  }
+
+  function toLocalInput(value) {
+    if (!value) return '';
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  async function onEditExam(ex) {
+    setError('');
+    setMessage('');
+    setExamTitle(ex.title || '');
+    setExamDesc(ex.description || '');
+    setExamTimeLimit(ex.time_limit_minutes ? String(ex.time_limit_minutes) : '');
+    setExamPublished(!!ex.is_published);
+    setExamAvailableFrom(toLocalInput(ex.available_from));
+    setExamAvailableTo(toLocalInput(ex.available_to));
+    setExamQuestions(
+      (ex.questions || []).map((q) => ({
+        text: q.text || '',
+        qtype: q.qtype || 'mcq',
+        options: q.qtype === 'mcq' ? (q.options || ['', '']) : ['', ''],
+        correct_option: q.correct_option ?? 0,
+        points: q.points || 1,
+      })),
+    );
+    setEditingExamId(ex.id);
+    // اگر دانشجویی آزمون را شروع کرده باشد، پرسش‌ها دیگر قابل تغییر
+    // نیستند (قانون بک‌اند)؛ فقط عنوان و سایر مشخصات ویرایش می‌شوند.
+    try {
+      const data = await listAttempts(ex.id);
+      setExamHasAttempts((data.results || data || []).length > 0);
+    } catch {
+      setExamHasAttempts(false);
+    }
+  }
+
+  function onCancelEdit() {
+    resetExamForm();
+  }
+
+  async function onDeleteExam(ex) {
+    setError('');
+    setMessage('');
+    if (!window.confirm(`آزمون «${ex.title}» برای همیشه حذف شود؟`)) return;
+    try {
+      await deleteExam(ex.id);
+      setMessage('آزمون حذف شد.');
+      load();
+    } catch (err) {
+      setError(extractError(err));
+    }
+  }
+
+  async function onSubmitExam(e) {
     e.preventDefault();
     setError('');
     setMessage('');
@@ -180,60 +266,65 @@ export default function CourseDetail() {
       return;
     }
     // Validate the questions before sending them to the server.
-    for (let i = 0; i < examQuestions.length; i += 1) {
-      const q = examQuestions[i];
-      if (!q.text.trim()) {
-        setError(`متن پرسش ${i + 1} خالی است.`);
-        return;
-      }
-      if (q.qtype === 'mcq') {
-        const options = q.options.map((o) => o.trim()).filter(Boolean);
-        if (options.length < 2) {
-          setError(`پرسش ${i + 1} باید دست‌کم دو گزینه داشته باشد.`);
+    // در حالت ویرایشِ آزمونی که دانشجویان شروع کرده‌اند، پرسش‌ها
+    // ارسال نمی‌شوند و اعتبارسنجی پرسش‌ها هم لازم نیست.
+    const sendQuestions = editingExamId === null || !examHasAttempts;
+    if (sendQuestions) {
+      for (let i = 0; i < examQuestions.length; i += 1) {
+        const q = examQuestions[i];
+        if (!q.text.trim()) {
+          setError(`متن پرسش ${i + 1} خالی است.`);
           return;
         }
-        if (q.correct_option < 0 || q.correct_option >= options.length) {
-          setError(`گزینه صحیح پرسش ${i + 1} معتبر نیست.`);
-          return;
+        if (q.qtype === 'mcq') {
+          const options = q.options.map((o) => o.trim()).filter(Boolean);
+          if (options.length < 2) {
+            setError(`پرسش ${i + 1} باید دست‌کم دو گزینه داشته باشد.`);
+            return;
+          }
+          if (q.correct_option < 0 || q.correct_option >= options.length) {
+            setError(`گزینه صحیح پرسش ${i + 1} معتبر نیست.`);
+            return;
+          }
         }
       }
     }
-    const questions = examQuestions.map((q) =>
-      q.qtype === 'mcq'
-        ? {
-            text: q.text.trim(),
-            qtype: 'mcq',
-            options: q.options.map((o) => o.trim()).filter(Boolean),
-            correct_option: q.correct_option,
-            points: Number(q.points) || 1,
-          }
-        : {
-            text: q.text.trim(),
-            qtype: 'descriptive',
-            points: Number(q.points) || 1,
-          },
-    );
     const payload = {
       title: examTitle.trim(),
       description: examDesc,
       is_published: examPublished,
-      questions,
     };
+    if (sendQuestions) {
+      payload.questions = examQuestions.map((q) =>
+        q.qtype === 'mcq'
+          ? {
+              text: q.text.trim(),
+              qtype: 'mcq',
+              options: q.options.map((o) => o.trim()).filter(Boolean),
+              correct_option: q.correct_option,
+              points: Number(q.points) || 1,
+            }
+          : {
+              text: q.text.trim(),
+              qtype: 'descriptive',
+              points: Number(q.points) || 1,
+            },
+      );
+    }
     if (examTimeLimit) payload.time_limit_minutes = Number(examTimeLimit);
     const from = toApiDateTime(examAvailableFrom);
     const to = toApiDateTime(examAvailableTo);
     if (from) payload.available_from = from;
     if (to) payload.available_to = to;
     try {
-      await createExam(id, payload);
-      setExamTitle('');
-      setExamDesc('');
-      setExamTimeLimit('');
-      setExamPublished(false);
-      setExamAvailableFrom('');
-      setExamAvailableTo('');
-      setExamQuestions([newQuestion()]);
-      setMessage('آزمون ایجاد شد.');
+      if (editingExamId !== null) {
+        await updateExam(editingExamId, payload);
+        setMessage('آزمون ویرایش شد.');
+      } else {
+        await createExam(id, payload);
+        setMessage('آزمون ایجاد شد.');
+      }
+      resetExamForm();
       load();
     } catch (err) {
       setError(extractError(err));
@@ -347,10 +438,20 @@ export default function CourseDetail() {
               <button className="btn" type="submit">اعطای دسترسی</button>
             </form>
           </section>
+        </>
+      )}
 
+      {(isProfessor || isAdmin) && (
+        <>
           <section className="card">
-            <h3 className="section-title">ایجاد آزمون</h3>
-            <form onSubmit={onCreateExam} className="form-grid" style={{gridTemplateColumns:"1fr"}}>
+            <h3 className="section-title">{editingExamId !== null ? 'ویرایش آزمون' : 'ایجاد آزمون'}</h3>
+            {editingExamId !== null && examHasAttempts && (
+              <p className="muted">
+                پس از شروع آزمون توسط دانشجویان، پرسش‌ها قابل تغییر نیستند؛
+                عنوان، توضیحات، زمان و بازه همچنان قابل ویرایش‌اند.
+              </p>
+            )}
+            <form onSubmit={onSubmitExam} className="form-grid" style={{gridTemplateColumns:"1fr"}}>
               <label>
                 عنوان آزمون
                 <input value={examTitle} onChange={(e) => setExamTitle(e.target.value)} />
@@ -398,6 +499,10 @@ export default function CourseDetail() {
                 />
               </label>
 
+              <fieldset
+                disabled={editingExamId !== null && examHasAttempts}
+                style={{ border: 0, padding: 0, margin: 0 }}
+              >
               <h4>پرسش‌ها</h4>
               {examQuestions.map((q, qi) => (
                 <div className="form-card" key={qi}>
@@ -487,7 +592,18 @@ export default function CourseDetail() {
               >
                 افزودن پرسش
               </button>{' '}
-              <button className="btn primary" type="submit">ایجاد آزمون</button>
+              </fieldset>
+              <button className="btn primary" type="submit">
+                {editingExamId !== null ? 'ذخیره تغییرات' : 'ایجاد آزمون'}
+              </button>
+              {editingExamId !== null && (
+                <>
+                  {' '}
+                  <button className="btn" type="button" onClick={onCancelEdit}>
+                    لغو ویرایش
+                  </button>
+                </>
+              )}
             </form>
           </section>
         </>
@@ -518,14 +634,26 @@ export default function CourseDetail() {
                 <span className={`badge ${ex.is_published ? 'ok' : 'draft'}`}>
                   {ex.is_published ? 'منتشرشده' : 'پیش‌نویس'}
                 </span>{' '}
-                <Link className="btn small" to={`/exams/${ex.id}/take`}>شرکت در آزمون</Link>
+                {isStudent && attempted[ex.id] && (
+                  <Link className="btn small" to={`/exams/${ex.id}/take`}>مشاهده نتیجه</Link>
+                )}
+                {isStudent && !attempted[ex.id] && (
+                  <Link className="btn small" to={`/exams/${ex.id}/take`}>شرکت در آزمون</Link>
+                )}
                 {isProfessor && (
+                  <>
+                    {' '}
+                    <Link className="btn small" to={`/exams/${ex.id}/grade`}>تصحیح</Link>
+                  </>
+                )}
+                {canManageExam(ex) && (
                   <>
                     {' '}
                     <button className="btn small" onClick={() => onTogglePublish(ex)}>
                       {ex.is_published ? 'لغو انتشار' : 'انتشار'}
                     </button>{' '}
-                    <Link className="btn small" to={`/exams/${ex.id}/grade`}>تصحیح</Link>
+                    <button className="btn small" onClick={() => onEditExam(ex)}>ویرایش</button>{' '}
+                    <button className="btn small danger" onClick={() => onDeleteExam(ex)}>حذف</button>
                   </>
                 )}
               </li>

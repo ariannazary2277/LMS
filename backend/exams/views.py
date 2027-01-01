@@ -25,6 +25,15 @@ def _is_professor_of_course(user, course):
     return user.role == "professor" and course.professor_id == user.id
 
 
+def _is_admin(user):
+    return user.role == "admin" or user.is_superuser
+
+
+def _can_manage_exam(user, course):
+    """Owner professor or system admin may edit/delete/grade an exam."""
+    return _is_professor_of_course(user, course) or _is_admin(user)
+
+
 def _finalize_attempt(attempt):
     """Grade the MCQ answers and close an attempt.
 
@@ -73,13 +82,16 @@ class ExamViewSet(viewsets.ModelViewSet):
         user = self.request.user
         course = self._course_from_url()
         if course is not None:
-            if _is_professor_of_course(user, course):
+            if _is_professor_of_course(user, course) or _is_admin(user):
                 return Exam.objects.filter(course=course)
             if user_can_access_course(user, course):
                 return Exam.objects.filter(course=course, is_published=True)
             raise PermissionDenied("به این دوره دسترسی ندارید.")
         # Detail routes (/api/exams/{id}/...): professor sees own courses'
-        # exams; students/guests see published exams of allowed courses.
+        # exams; admins see every exam; students/guests see published
+        # exams of allowed courses.
+        if _is_admin(user):
+            return Exam.objects.all()
         if user.role == "professor":
             return Exam.objects.filter(course__professor=user)
         return Exam.objects.filter(
@@ -91,7 +103,7 @@ class ExamViewSet(viewsets.ModelViewSet):
     def get_object(self):
         exam = get_object_or_404(Exam, pk=self.kwargs["pk"])
         user = self.request.user
-        if _is_professor_of_course(user, exam.course):
+        if _is_professor_of_course(user, exam.course) or _is_admin(user):
             return exam
         # Students may only touch published exams of courses they can access.
         if not exam.is_published or not user_can_access_course(user, exam.course):
@@ -122,8 +134,8 @@ class ExamViewSet(viewsets.ModelViewSet):
 
     def perform_update(self, serializer):
         exam = self.get_object()
-        if not _is_professor_of_course(self.request.user, exam.course):
-            raise PermissionDenied("فقط استاد دوره می‌تواند آزمون را ویرایش کند.")
+        if not _can_manage_exam(self.request.user, exam.course):
+            raise PermissionDenied("فقط استاد دوره یا مدیر سامانه می‌تواند آزمون را ویرایش کند.")
         was_published = exam.is_published
         exam = serializer.save()
         # Notify only on the unpublished -> published transition, so
@@ -132,14 +144,16 @@ class ExamViewSet(viewsets.ModelViewSet):
             self._notify_exam_published(exam)
 
     def perform_destroy(self, instance):
-        if not _is_professor_of_course(self.request.user, instance.course):
-            raise PermissionDenied("فقط استاد دوره می‌تواند آزمون را حذف کند.")
+        if not _can_manage_exam(self.request.user, instance.course):
+            raise PermissionDenied("فقط استاد دوره یا مدیر سامانه می‌تواند آزمون را حذف کند.")
         instance.delete()
 
     # -- student-facing exam flow -------------------------------------------
     @action(detail=True, methods=["post"], url_path="start")
     def start(self, request, pk=None):
         exam = self.get_object()
+        if request.user.role in ("professor", "admin") or request.user.is_superuser:
+            return Response({"detail": "استاد و مدیر سامانه در آزمون شرکت نمی‌کنند."}, status=status.HTTP_403_FORBIDDEN)
         if not exam.is_published:
             return Response({"detail": "این آزمون منتشر نشده است."}, status=status.HTTP_400_BAD_REQUEST)
         now = timezone.now()
@@ -219,8 +233,8 @@ class ExamViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["get"], url_path="attempts")
     def attempts(self, request, pk=None):
         exam = self.get_object()
-        if not _is_professor_of_course(request.user, exam.course):
-            raise PermissionDenied("فقط استاد دوره می‌تواند تلاش‌ها را مشاهده کند.")
+        if not _can_manage_exam(request.user, exam.course):
+            raise PermissionDenied("فقط استاد دوره یا مدیر سامانه می‌تواند تلاش‌ها را مشاهده کند.")
         qs = exam.attempts.all().order_by("-started_at")
         page = self.paginate_queryset(qs)
         if page is not None:
@@ -235,8 +249,8 @@ class ExamViewSet(viewsets.ModelViewSet):
         Routed explicitly in exams/urls.py (pk here is the attempt id).
         """
         attempt = get_object_or_404(ExamAttempt, pk=pk)
-        if not _is_professor_of_course(request.user, attempt.exam.course):
-            raise PermissionDenied("فقط استاد دوره می‌تواند تلاش‌ها را تصحیح کند.")
+        if not _can_manage_exam(request.user, attempt.exam.course):
+            raise PermissionDenied("فقط استاد دوره یا مدیر سامانه می‌تواند تلاش‌ها را تصحیح کند.")
         if attempt.status == ExamAttempt.Status.IN_PROGRESS:
             return Response({"detail": "این تلاش هنوز ثبت نشده است."}, status=status.HTTP_400_BAD_REQUEST)
         items = request.data.get("answers", [])

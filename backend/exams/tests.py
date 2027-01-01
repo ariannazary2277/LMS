@@ -759,3 +759,110 @@ class EndToEndTests(TestCase):
         resp = self.client.get("/api/notifications/")
         titles = [n["title"] for n in resp.data["results"]]
         self.assertTrue(any("نتیجه" in t for t in titles), titles)
+
+
+class ExamManageTests(TestCase):
+    """Admin/professor exam management: start is student-only, admins can
+    update/delete/deactivate any exam, non-owners and students cannot."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.professor = User.objects.create_user(username="ostad1", password="123456", role="professor")
+        self.professor2 = User.objects.create_user(username="ostad2", password="123456", role="professor")
+        self.admin = User.objects.create_user(username="admin", password="123456", role="admin")
+        self.student = User.objects.create_user(username="daneshjoo1", password="123456", role="student")
+        self.course = Course.objects.create(title="Networks", professor=self.professor)
+        CourseMembership.objects.create(user=self.student, course=self.course, status="approved")
+        self.exam, self.q1, self.q2 = _mcq_exam(self.professor, self.course)
+        self.draft, _, _ = _mcq_exam(self.professor, self.course, title="Draft", published=False)
+
+    def test_professor_cannot_start_exam(self):
+        self.client.force_authenticate(user=self.professor)
+        resp = self.client.post(f"/api/exams/{self.exam.id}/start/", {}, format="json")
+        self.assertEqual(resp.status_code, 403, resp.content)
+
+    def test_admin_cannot_start_exam(self):
+        self.client.force_authenticate(user=self.admin)
+        resp = self.client.post(f"/api/exams/{self.exam.id}/start/", {}, format="json")
+        self.assertEqual(resp.status_code, 403, resp.content)
+
+    def test_admin_can_open_unpublished_exam_and_see_correct_option(self):
+        self.client.force_authenticate(user=self.admin)
+        resp = self.client.get(f"/api/exams/{self.draft.id}/")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertIn("correct_option", resp.data["questions"][0])
+
+    def test_admin_can_update_any_exam(self):
+        self.client.force_authenticate(user=self.admin)
+        resp = self.client.patch(
+            f"/api/exams/{self.exam.id}/", {"title": "Renamed by admin"}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.exam.refresh_from_db()
+        self.assertEqual(self.exam.title, "Renamed by admin")
+
+    def test_admin_can_deactivate_exam(self):
+        self.client.force_authenticate(user=self.admin)
+        resp = self.client.patch(
+            f"/api/exams/{self.exam.id}/", {"is_published": False}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.exam.refresh_from_db()
+        self.assertFalse(self.exam.is_published)
+
+    def test_admin_can_delete_any_exam(self):
+        self.client.force_authenticate(user=self.admin)
+        resp = self.client.delete(f"/api/exams/{self.exam.id}/")
+        self.assertEqual(resp.status_code, 204, resp.content)
+        self.assertFalse(Exam.objects.filter(pk=self.exam.id).exists())
+
+    def test_admin_can_view_attempts_and_grade(self):
+        self.client.force_authenticate(user=self.student)
+        self.client.post(f"/api/exams/{self.exam.id}/start/", {}, format="json")
+        self.client.post(
+            f"/api/exams/{self.exam.id}/answer/",
+            {"question_id": self.q1.id, "selected_option": 0}, format="json")
+        self.client.post(f"/api/exams/{self.exam.id}/submit/", {}, format="json")
+        attempt = ExamAttempt.objects.get(exam=self.exam, student=self.student)
+        self.client.force_authenticate(user=self.admin)
+        resp = self.client.get(f"/api/exams/{self.exam.id}/attempts/")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        resp = self.client.post(
+            f"/api/exams/attempts/{attempt.id}/grade/",
+            {"answers": [{"answer_id": attempt.answers.get(question=self.q1).id, "score": 2}]},
+            format="json")
+        self.assertEqual(resp.status_code, 200, resp.content)
+
+    def test_non_owner_professor_cannot_update_or_delete(self):
+        self.client.force_authenticate(user=self.professor2)
+        resp = self.client.patch(
+            f"/api/exams/{self.exam.id}/", {"title": "Hijacked"}, format="json")
+        self.assertEqual(resp.status_code, 403, resp.content)
+        resp = self.client.delete(f"/api/exams/{self.exam.id}/")
+        self.assertEqual(resp.status_code, 403, resp.content)
+
+    def test_student_cannot_update_or_delete(self):
+        self.client.force_authenticate(user=self.student)
+        resp = self.client.patch(
+            f"/api/exams/{self.exam.id}/", {"title": "Hijacked"}, format="json")
+        self.assertEqual(resp.status_code, 403, resp.content)
+        resp = self.client.delete(f"/api/exams/{self.exam.id}/")
+        self.assertEqual(resp.status_code, 403, resp.content)
+
+    def test_student_revisit_after_submit_sees_result(self):
+        self.client.force_authenticate(user=self.student)
+        self.client.post(f"/api/exams/{self.exam.id}/start/", {}, format="json")
+        self.client.post(
+            f"/api/exams/{self.exam.id}/answer/",
+            {"question_id": self.q1.id, "selected_option": 0}, format="json")
+        self.client.post(
+            f"/api/exams/{self.exam.id}/answer/",
+            {"question_id": self.q2.id, "selected_option": 2}, format="json")
+        resp = self.client.post(f"/api/exams/{self.exam.id}/submit/", {}, format="json")
+        self.assertEqual(resp.data["status"], "graded")
+        # A fresh request (a revisit) still returns the result.
+        resp = self.client.get(f"/api/exams/{self.exam.id}/result/")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(resp.data["total_score"], 5)
+        self.assertEqual(len(resp.data["answers"]), 2)
+        # And starting again is still rejected.
+        resp = self.client.post(f"/api/exams/{self.exam.id}/start/", {}, format="json")
+        self.assertEqual(resp.status_code, 400)

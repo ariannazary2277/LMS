@@ -34,15 +34,21 @@ class ExamSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         request = self.context.get("request")
-        is_owner_professor = (
+        can_see_answers = (
             request is not None
             and request.user.is_authenticated
-            and request.user.role == "professor"
-            and instance.course.professor_id == request.user.id
+            and (
+                request.user.role == "admin"
+                or request.user.is_superuser
+                or (
+                    request.user.role == "professor"
+                    and instance.course.professor_id == request.user.id
+                )
+            )
         )
-        if not is_owner_professor:
+        if not can_see_answers:
             # Students must never see the correct answers before (or during)
-            # the exam; only the course professor may.
+            # the exam; only the course professor (and the admin) may.
             for q in data.get("questions", []):
                 q.pop("correct_option", None)
         return data
